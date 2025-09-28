@@ -54,3 +54,24 @@ export async function generatePlaywrightScript(tc) {
   });
   return res.json();
 }
+
+export const signupUser = async (email, password) => {
+  const res = await fetch('/api/login/signup', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email, password }),
+  });
+  return res.json();
+};
+
+export const loginUser = async (email, password) => {
+  const res = await fetch('/api/login/login', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email, password }),
+  });
+
+  const data = await res.json();
+  console.log('Login response:', data); // <-- add this to see response
+  return data;
+};
