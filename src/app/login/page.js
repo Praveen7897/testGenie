@@ -13,33 +13,48 @@ export default function LoginPage() {
   const handleLogin = async () => {
     if (!email || !password) return alert('Enter email and password');
     setLoginLoading(true);
-    const data = await api.loginUser(email, password);
-    setLoginLoading(false);
 
-    if (data.success) {
-      alert('Login successful!');
-      router.push('/dashboard'); // ✅ Navigate to main page
-    } else {
-      alert(data.message || 'Login failed');
+    try {
+      const data = await api.loginUser(email, password);
+      if (data.success) {
+        // ✅ Save user email for session persistence
+        localStorage.setItem('userEmail', email);
+        alert('Login successful!');
+        router.push('/dashboard');
+      } else {
+        alert(data.message || 'Login failed');
+      }
+    } catch (error) {
+      console.error('Login error:', error);
+      alert('Network error, please try again.');
     }
+
+    setLoginLoading(false);
   };
 
   const handleSignup = async () => {
     if (!email || !password) return alert('Enter email and password');
     setSignupLoading(true);
-    const data = await api.signupUser(email, password);
-    setSignupLoading(false);
 
-    if (data.success) {
-      alert('Signup successful! Please login.');
-    } else {
-      alert(data.message || 'Signup failed');
+    try {
+      const data = await api.signupUser(email, password);
+      if (data.success) {
+        alert('Signup successful! Please login.');
+      } else {
+        alert(data.message || 'Signup failed');
+      }
+    } catch (error) {
+      console.error('Signup error:', error);
+      alert('Network error, please try again.');
     }
+
+    setSignupLoading(false);
   };
 
   return (
     <main className="min-h-screen flex flex-col items-center justify-center p-6 bg-gray-50">
       <h1 className="text-3xl font-bold mb-6">🔑 Login to TestGenie AI</h1>
+
       <input
         type="email"
         placeholder="Email"
@@ -47,6 +62,7 @@ export default function LoginPage() {
         onChange={(e) => setEmail(e.target.value)}
         className="mb-2 p-2 border rounded w-64"
       />
+
       <input
         type="password"
         placeholder="Password"
@@ -54,6 +70,7 @@ export default function LoginPage() {
         onChange={(e) => setPassword(e.target.value)}
         className="mb-2 p-2 border rounded w-64"
       />
+
       <div className="flex space-x-4">
         <button
           onClick={handleLogin}
@@ -62,6 +79,7 @@ export default function LoginPage() {
         >
           {loginLoading ? 'Logging in...' : 'Login'}
         </button>
+
         <button
           onClick={handleSignup}
           className="px-4 py-2 bg-green-600 text-white rounded hover:bg-green-700"

@@ -20,7 +20,7 @@ export async function POST(req) {
     let script = '';
 
     if (process.env.USE_OPENAI === 'false') {
-      // Mock script
+      // Mock fallback
       script = `
 import { test, expect } from '@playwright/test';
 
@@ -32,7 +32,6 @@ test('${testCase.title}', async ({ page }) => {
 });
       `;
     } else {
-      // Generate via OpenAI
       const response = await openai.chat.completions.create({
         model: 'gpt-4o-mini',
         messages: [
@@ -44,9 +43,10 @@ test('${testCase.title}', async ({ page }) => {
             role: 'user',
             content: `Generate a Playwright E2E test for:
 Title: ${testCase.title}
-Steps: ${testCase.steps.join('\n')}
+Steps:
+${testCase.steps.join('\n')}
 Expected: ${testCase.expected}
-Use JavaScript Playwright syntax only, no explanation.`,
+Use Playwright JavaScript syntax only. No explanation.`,
           },
         ],
       });
@@ -54,10 +54,10 @@ Use JavaScript Playwright syntax only, no explanation.`,
       script = response.choices[0].message.content;
     }
 
-    // --- Update script inside nested array ---
+    // Update only script in the DB
     const updated = await TestCase.findOneAndUpdate(
-      { 'testCases.testCaseId': testCase.testCaseId }, // filter inside nested array
-      { $set: { 'testCases.$.script': script } }, // $ updates the matched array element
+      { 'testCases.testCaseId': testCase.testCaseId },
+      { $set: { 'testCases.$.script': script } },
       { new: true }
     );
 
@@ -72,10 +72,7 @@ Use JavaScript Playwright syntax only, no explanation.`,
   } catch (err) {
     console.error('Error generating Playwright script:', err);
     return NextResponse.json(
-      {
-        success: false,
-        error: err.message || 'Failed to generate Playwright script',
-      },
+      { success: false, error: err.message || 'Failed to generate script' },
       { status: 500 }
     );
   }

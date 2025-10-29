@@ -14,9 +14,16 @@ export async function PATCH(req) {
       );
     }
 
+    // Update only editable fields — keep script and id intact
     const result = await TestCase.updateOne(
       { 'testCases.testCaseId': testCaseId },
-      { $set: { 'testCases.$': updatedTestCase } }
+      {
+        $set: {
+          'testCases.$.title': updatedTestCase.title,
+          'testCases.$.steps': updatedTestCase.steps,
+          'testCases.$.expected': updatedTestCase.expected,
+        },
+      }
     );
 
     return NextResponse.json({
