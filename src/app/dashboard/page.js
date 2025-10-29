@@ -1,11 +1,13 @@
 'use client';
 import { useState, useEffect } from 'react';
+import { useRouter } from 'next/navigation';
 import RequirementInput from '../components/RequirementInput';
 import TestCaseList from '../components/TestCaseList';
 import { LogOut } from 'lucide-react';
 import * as api from '../../lib/api';
 
 export default function Dashboard() {
+  const router = useRouter();
   const [input, setInput] = useState('');
   const [testCases, setTestCases] = useState([]);
   const [editingIndex, setEditingIndex] = useState(null);
@@ -13,21 +15,34 @@ export default function Dashboard() {
   const [scriptLoading, setScriptLoading] = useState(null);
   const [generatedScripts, setGeneratedScripts] = useState({});
 
-  // Optional: Get userId from query/localStorage/auth context
-  const userId = localStorage.getItem('userEmail') || 'user123';
-
+  // ✅ Redirect to login if not authenticated
   useEffect(() => {
-    api.fetchTestCases(userId).then((data) => {
+    const storedEmail = localStorage.getItem('userEmail');
+    if (!storedEmail) {
+      router.push('/');
+      return;
+    }
+
+    // ✅ Fetch test cases for this user
+    api.fetchTestCases(storedEmail).then((data) => {
       if (data.testCases) setTestCases(data.testCases);
     });
-  }, [userId]);
+  }, [router]);
+
+  const userId = localStorage.getItem('userEmail');
 
   // --- Test Case Handlers ---
   const generateAITestCases = async () => {
     if (!input) return alert('Please enter requirement');
     setLoading(true);
-    const data = await api.generateTestCases(input, userId);
-    if (data.testCases) setTestCases(data.testCases);
+
+    try {
+      const data = await api.generateTestCases(input, userId);
+      if (data.testCases) setTestCases(data.testCases);
+    } catch (err) {
+      alert('Error generating test cases');
+    }
+
     setLoading(false);
   };
 
@@ -60,16 +75,13 @@ export default function Dashboard() {
   };
 
   const handleSignOut = () => {
-    // Clear localStorage where you store user info
     localStorage.removeItem('userEmail');
-
-    // Redirect to the login page
-    window.location.href = '/';
+    router.push('/'); // ✅ Client-side redirect
   };
 
   return (
     <main className="min-h-screen flex flex-col items-center p-6 bg-gray-50 relative">
-      {/* Sign out button at the top-right */}
+      {/* --- Sign Out Button --- */}
       <div className="w-full flex justify-end mb-6 absolute top-6 right-6">
         <button
           onClick={handleSignOut}
@@ -80,12 +92,12 @@ export default function Dashboard() {
         </button>
       </div>
 
-      {/* Centered title with small space */}
+      {/* --- Title --- */}
       <h1 className="text-3xl font-bold mb-2 mt-16 text-center">
         🤖 TestGenie AI
       </h1>
 
-      {/* Requirement input below title */}
+      {/* --- Requirement Input --- */}
       <RequirementInput
         input={input}
         setInput={setInput}
@@ -94,7 +106,7 @@ export default function Dashboard() {
         onDeleteAll={deleteAllTestCases}
       />
 
-      {/* Test cases list */}
+      {/* --- Test Case List --- */}
       <TestCaseList
         testCases={testCases}
         setTestCases={setTestCases}
