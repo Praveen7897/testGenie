@@ -1,4 +1,3 @@
-// src/app/components/TestCaseCard.js
 import StepEditor from './StepEditor';
 
 export default function TestCaseCard({
@@ -12,7 +11,7 @@ export default function TestCaseCard({
   scriptLoading,
   generatedScripts,
   setGeneratedScripts,
-  onUpdate, // ✅ new prop from TestCaseList
+  onUpdate,
 }) {
   const handleEdit = (field, value) => {
     onUpdate({ ...tc, [field]: value });
@@ -76,22 +75,26 @@ export default function TestCaseCard({
   };
 
   return (
-    <div className="p-4 border rounded-lg bg-white shadow space-y-3">
+    <div className="bg-white/70 backdrop-blur-md border border-gray-200 rounded-2xl p-5 shadow-sm hover:shadow-md transition-all duration-200">
+      {/* --- Header --- */}
       <div className="flex justify-between items-center">
-        <h3 className="font-bold">
-          {tc.testCaseId}: {tc.title}
+        <h3 className="font-semibold text-gray-800">
+          <span className="text-blue-600 font-bold">{tc.testCaseId}</span>:{' '}
+          {tc.title}
         </h3>
+
         <div className="flex space-x-2">
           <button
-            className="px-3 py-1 bg-yellow-500 text-white rounded hover:bg-yellow-600"
+            className="px-3 py-1.5 rounded-lg text-sm font-medium bg-gradient-to-r from-yellow-400 to-amber-500 text-white hover:from-yellow-500 hover:to-amber-600 transition-all active:scale-95"
             onClick={() =>
               setEditingIndex(editingIndex === index ? null : index)
             }
           >
             {editingIndex === index ? 'Close Edit' : 'Edit'}
           </button>
+
           <button
-            className="px-3 py-1 bg-red-500 text-white rounded hover:bg-red-600"
+            className="px-3 py-1.5 rounded-lg text-sm font-medium bg-gradient-to-r from-rose-500 to-red-600 text-white hover:from-rose-600 hover:to-red-700 transition-all active:scale-95"
             onClick={() => deleteSingleTestCase(tc.testCaseId)}
           >
             Delete
@@ -99,15 +102,19 @@ export default function TestCaseCard({
         </div>
       </div>
 
+      {/* --- Editable Section --- */}
       {editingIndex === index && (
-        <div className="space-y-3 mt-2">
+        <div className="mt-4 space-y-4 animate-fadeIn">
+          {/* --- Title --- */}
           <input
             type="text"
             value={tc.title}
             onChange={(e) => handleEdit('title', e.target.value)}
-            className="w-full p-2 border rounded"
+            placeholder="Test Case Title"
+            className="w-full px-3 py-2 border border-gray-200 rounded-lg shadow-sm focus:ring-2 focus:ring-blue-500 focus:outline-none"
           />
 
+          {/* --- Step Editor --- */}
           <StepEditor
             steps={tc.steps}
             onStepChange={handleStepChange}
@@ -117,51 +124,59 @@ export default function TestCaseCard({
             moveDown={moveStepDown}
           />
 
+          {/* --- Expected Result --- */}
           <div>
-            <p className="font-medium mb-1">Expected Result:</p>
+            <p className="font-medium mb-1 text-gray-700">🎯 Expected Result</p>
             <input
               type="text"
               value={tc.expected}
               onChange={(e) => handleEdit('expected', e.target.value)}
-              className="w-full p-2 border rounded"
+              placeholder="Describe the expected outcome..."
+              className="w-full px-3 py-2 border border-gray-200 rounded-lg shadow-sm focus:ring-2 focus:ring-emerald-500 focus:outline-none"
             />
           </div>
 
-          <div className="flex space-x-2 mt-2">
+          {/* --- Action Buttons --- */}
+          <div className="flex flex-wrap gap-3 mt-3">
             <button
               onClick={() => saveTestCase(tc)}
-              className="px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700"
+              className="px-5 py-2 rounded-lg font-medium text-white bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 shadow-md transition-all active:scale-95"
             >
-              Save
+              💾 Save
             </button>
             <button
               onClick={() => generatePlaywrightScript(tc)}
-              className="px-4 py-2 bg-purple-600 text-white rounded hover:bg-purple-700"
               disabled={scriptLoading === tc.testCaseId}
+              className={`px-5 py-2 rounded-lg font-medium text-white shadow-md transition-all active:scale-95 ${
+                scriptLoading === tc.testCaseId
+                  ? 'bg-gray-400 cursor-not-allowed'
+                  : 'bg-gradient-to-r from-purple-600 to-fuchsia-600 hover:from-purple-700 hover:to-fuchsia-700'
+              }`}
             >
               {scriptLoading === tc.testCaseId
                 ? 'Generating...'
-                : 'Generate Script'}
+                : '⚙️ Generate Script'}
             </button>
           </div>
 
+          {/* --- Script Display --- */}
           {generatedScripts[tc.testCaseId] && (
-            <div className="mt-4">
-              <pre className="p-3 bg-gray-100 border rounded overflow-auto">
+            <div className="mt-4 bg-gray-900 text-gray-100 rounded-xl p-4 shadow-inner overflow-auto max-h-80">
+              <pre className="text-sm whitespace-pre-wrap leading-relaxed">
                 {generatedScripts[tc.testCaseId]}
               </pre>
-              <div className="flex space-x-2 mt-2">
+              <div className="flex space-x-3 mt-3">
                 <button
                   onClick={copyScript}
-                  className="px-4 py-2 bg-green-600 text-white rounded hover:bg-green-700"
+                  className="px-4 py-2 bg-gradient-to-r from-green-500 to-emerald-600 text-white rounded-lg hover:from-green-600 hover:to-emerald-700 shadow-sm active:scale-95"
                 >
-                  Copy
+                  📋 Copy
                 </button>
                 <button
                   onClick={exportScript}
-                  className="px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700"
+                  className="px-4 py-2 bg-gradient-to-r from-sky-500 to-blue-600 text-white rounded-lg hover:from-sky-600 hover:to-blue-700 shadow-sm active:scale-95"
                 >
-                  Export
+                  💾 Export
                 </button>
               </div>
             </div>
