@@ -1,23 +1,24 @@
-// src/app/components/TestCaseList.js
 import TestCaseCard from './TestCaseCard';
 import { motion, AnimatePresence } from 'framer-motion';
 
 export default function TestCaseList({
   testCases,
   setTestCases,
-  globalOffset = 0,
-  ...props
+  editingIndex,
+  setEditingIndex,
+  saveTestCase,
+  deleteSingleTestCase,
+  generatePlaywrightScript,
+  scriptLoading,
+  generatedScripts,
+  setGeneratedScripts,
 }) {
   if (!testCases.length) return null;
 
-  // Update a single test case in the global array safely
-  const handleUpdate = (localIndex, updatedTC) => {
+  const handleUpdate = (index, updatedTC) => {
     setTestCases((prev) => {
       const copy = [...prev];
-      const globalIndex = globalOffset + localIndex;
-      if (globalIndex < copy.length) {
-        copy[globalIndex] = updatedTC;
-      }
+      copy[index] = updatedTC;
       return copy;
     });
   };
@@ -36,8 +37,15 @@ export default function TestCaseList({
             <TestCaseCard
               index={index}
               tc={tc}
+              editingIndex={editingIndex}
+              setEditingIndex={setEditingIndex}
+              saveTestCase={saveTestCase}
+              deleteSingleTestCase={deleteSingleTestCase}
+              generatePlaywrightScript={generatePlaywrightScript}
+              scriptLoading={scriptLoading}
+              generatedScripts={generatedScripts}
+              setGeneratedScripts={setGeneratedScripts}
               onUpdate={(updatedTC) => handleUpdate(index, updatedTC)}
-              {...props}
             />
           </motion.div>
         ))}

@@ -16,6 +16,8 @@ export default function Dashboard() {
   const [scriptLoading, setScriptLoading] = useState(null);
   const [userId, setUserId] = useState(null);
   const [userName, setUserName] = useState('');
+  const [generatedScripts, setGeneratedScripts] = useState({});
+  const [editingIndex, setEditingIndex] = useState(null);
   const [page, setPage] = useState(1);
   const casesPerPage = 5;
 
@@ -68,6 +70,46 @@ export default function Dashboard() {
     setPage(1);
   };
 
+  const saveTestCase = async (tc) => {
+    const res = await api.updateTestCase(tc);
+    if (res.success) {
+      alert('✅ Test case saved successfully!');
+    } else {
+      alert('❌ Failed to save test case');
+    }
+  };
+
+  const deleteSingleTestCase = async (id) => {
+    if (!confirm('Are you sure you want to delete this test case?')) return;
+    const res = await api.deleteSingleTestCase(id, userId);
+    if (res.success) {
+      setTestCases((prev) => prev.filter((t) => t.testCaseId !== id));
+      alert('🗑 Test case deleted');
+    } else {
+      alert('❌ Failed to delete test case');
+    }
+  };
+
+  const generatePlaywrightScript = async (tc) => {
+    setScriptLoading(tc.testCaseId);
+    try {
+      const res = await api.generatePlaywrightScript(tc);
+      if (res.script) {
+        setGeneratedScripts((prev) => ({
+          ...prev,
+          [tc.testCaseId]: res.script,
+        }));
+      } else {
+        alert('Error generating script');
+      }
+    } catch (err) {
+      console.error(err);
+      alert('Error generating script');
+    } finally {
+      setScriptLoading(null);
+    }
+  };
+
   const totalPages = Math.ceil(testCases.length / casesPerPage);
   const startIndex = (page - 1) * casesPerPage;
   const visibleCases = testCases.slice(startIndex, startIndex + casesPerPage);
@@ -76,6 +118,7 @@ export default function Dashboard() {
     <main className="min-h-screen flex flex-col items-center p-6 bg-gradient-to-br from-gray-50 via-white to-blue-50 relative">
       {/* --- Header --- */}
       <header className="w-full flex justify-between items-center px-8 py-4 bg-white/80 backdrop-blur-md shadow-sm rounded-2xl mb-8 border border-gray-100">
+        {/* --- Brand Section --- */}
         <div className="flex items-center space-x-3">
           <Sparkles className="w-6 h-6 text-blue-600" />
           <h1 className="text-2xl font-semibold text-gray-800 tracking-tight">
@@ -83,28 +126,19 @@ export default function Dashboard() {
           </h1>
         </div>
 
+        {/* --- User Section --- */}
         <div className="flex items-center space-x-6">
           {userName && (
             <motion.div
-              initial={{ opacity: 0, y: -8 }}
+              initial={{ opacity: 0, y: -6 }}
               animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.8 }}
+              transition={{ duration: 0.6 }}
               className="flex flex-col items-end text-right"
             >
-              <motion.span
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                transition={{ delay: 0.3 }}
-                className="text-sm text-gray-500"
-              >
-                👋 Welcome,
+              <motion.span className="text-sm text-gray-500 font-medium">
+                👋 Welcome back,
               </motion.span>
-              <motion.span
-                initial={{ opacity: 0, x: 20 }}
-                animate={{ opacity: 1, x: 0 }}
-                transition={{ delay: 0.6 }}
-                className="text-lg font-semibold text-blue-700 capitalize tracking-wide"
-              >
+              <motion.span className="text-base font-semibold text-gray-800 capitalize">
                 {userName}
               </motion.span>
             </motion.div>
@@ -122,7 +156,7 @@ export default function Dashboard() {
         </div>
       </header>
 
-      {/* --- Requirement Input --- */}
+      {/* --- Input Section --- */}
       <section className="w-full max-w-3xl">
         <RequirementInput
           input={input}
@@ -133,9 +167,20 @@ export default function Dashboard() {
         />
       </section>
 
-      {/* --- Test Case List --- */}
+      {/* --- Test Cases List --- */}
       <section className="w-full max-w-3xl mt-8">
-        <TestCaseList testCases={visibleCases} />
+        <TestCaseList
+          testCases={visibleCases}
+          setTestCases={setTestCases}
+          editingIndex={editingIndex}
+          setEditingIndex={setEditingIndex}
+          saveTestCase={saveTestCase}
+          deleteSingleTestCase={deleteSingleTestCase}
+          generatePlaywrightScript={generatePlaywrightScript}
+          scriptLoading={scriptLoading}
+          generatedScripts={generatedScripts}
+          setGeneratedScripts={setGeneratedScripts}
+        />
       </section>
 
       {/* --- Pagination --- */}
