@@ -5,15 +5,13 @@ import OpenAI from 'openai';
 
 const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
 
-// Create user-based test case IDs
-function createUserBasedId(userId, index) {
-  const prefix = userId.toUpperCase().replace(/[^A-Z0-9]/g, '');
-  return `${prefix}-TC-${String(index + 1).padStart(3, '0')}`;
+// Generate incremental IDs (no username prefix)
+function createIncrementalId(index) {
+  return `TC-${String(index + 1).padStart(3, '0')}`;
 }
 
-// Mock structured ISTQB-style test case
+// Create structured mock test case
 function createISTQBMockCase(
-  userId,
   index,
   title,
   objective,
@@ -22,7 +20,7 @@ function createISTQBMockCase(
   expected
 ) {
   return {
-    testCaseId: createUserBasedId(userId, index),
+    testCaseId: createIncrementalId(index),
     title,
     objective,
     preconditions,
@@ -45,14 +43,20 @@ export async function POST(req) {
       );
     }
 
+    // 🔍 Find the user's previous test cases to continue numbering
+    const previousDocs = await TestCase.find({ userId });
+    const totalPreviousCases = previousDocs.reduce(
+      (sum, doc) => sum + doc.testCases.length,
+      0
+    );
+
     let testCases = [];
 
-    // 🧩 Mock Data (when USE_OPENAI=false)
+    // 🧩 Mock Data (for local/dev mode)
     if (process.env.USE_OPENAI === 'false') {
       testCases = [
         createISTQBMockCase(
-          userId,
-          0,
+          totalPreviousCases + 0,
           'Successful Login with Valid Credentials',
           'To verify that a user can successfully log in with valid username and password.',
           [
@@ -68,8 +72,7 @@ export async function POST(req) {
           'User is redirected to the dashboard and sees a welcome message.'
         ),
         createISTQBMockCase(
-          userId,
-          1,
+          totalPreviousCases + 1,
           'Login Failure with Invalid Password',
           'To verify that the system displays an appropriate error message when incorrect credentials are entered.',
           ['User has an existing account.', 'Application is accessible.'],
@@ -82,8 +85,7 @@ export async function POST(req) {
           'System displays "Invalid credentials" and remains on the login page.'
         ),
         createISTQBMockCase(
-          userId,
-          2,
+          totalPreviousCases + 2,
           'Password Reset Functionality',
           'To verify that users can successfully reset their password through the "Forgot Password" flow.',
           [
@@ -99,9 +101,8 @@ export async function POST(req) {
           'User is able to log in successfully with the new password.'
         ),
       ];
-    }
-    // 🧠 OpenAI ISTQB-style generation
-    else {
+    } else {
+      // 🧠 OpenAI-based ISTQB-style generation
       const prompt = `
 You are a senior ISTQB-certified QA engineer. 
 Generate 3 to 5 professional test cases for the following requirement:
@@ -110,7 +111,6 @@ Generate 3 to 5 professional test cases for the following requirement:
 
 Each test case must be structured as:
 ---
-**Test Case ID:** <ID>
 **Title:** <short descriptive title>
 **Objective:** <what this test case aims to verify>
 **Preconditions:** <conditions that must be true before execution>
@@ -131,11 +131,10 @@ Output in plain text, well formatted.
       });
 
       const content = response.choices[0].message.content;
-
-      // Split and clean each test case block
       const rawCases = content.split(/\n\s*---\s*\n/).filter(Boolean);
+
       testCases = rawCases.map((block, i) => ({
-        testCaseId: createUserBasedId(userId, i),
+        testCaseId: createIncrementalId(totalPreviousCases + i),
         title:
           block.match(/\*\*Title:\*\*\s*(.*)/)?.[1]?.trim() ||
           `Test Case ${i + 1}`,
@@ -163,7 +162,10 @@ Output in plain text, well formatted.
       }));
     }
 
-    // Save to MongoDB
+    // ✅ FIX: ensure all generated test cases start with empty script
+    testCases.forEach((tc) => (tc.script = ''));
+
+    // 💾 Save to MongoDB
     const newDoc = await TestCase.create({ userId, requirement, testCases });
 
     return NextResponse.json({ success: true, testCases: newDoc.testCases });

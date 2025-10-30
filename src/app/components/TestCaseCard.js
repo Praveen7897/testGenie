@@ -4,8 +4,6 @@ import StepEditor from './StepEditor';
 export default function TestCaseCard({
   tc,
   index,
-  testCases,
-  setTestCases,
   editingIndex,
   setEditingIndex,
   saveTestCase,
@@ -14,51 +12,46 @@ export default function TestCaseCard({
   scriptLoading,
   generatedScripts,
   setGeneratedScripts,
+  onUpdate, // ✅ new prop from TestCaseList
 }) {
   const handleEdit = (field, value) => {
-    const updated = [...testCases];
-    updated[index][field] = value;
-    setTestCases(updated);
+    onUpdate({ ...tc, [field]: value });
   };
 
   const handleStepChange = (stepIndex, value) => {
-    const updated = [...testCases];
-    updated[index].steps[stepIndex] = value;
-    setTestCases(updated);
+    const updatedSteps = [...tc.steps];
+    updatedSteps[stepIndex] = value;
+    onUpdate({ ...tc, steps: updatedSteps });
   };
 
   const addStep = () => {
-    const updated = [...testCases];
-    updated[index].steps.push('');
-    setTestCases(updated);
+    const updatedSteps = [...(tc.steps || []), ''];
+    onUpdate({ ...tc, steps: updatedSteps });
   };
 
   const deleteStep = (stepIndex) => {
-    const updated = [...testCases];
-    updated[index].steps.splice(stepIndex, 1);
-    setTestCases(updated);
+    const updatedSteps = tc.steps.filter((_, i) => i !== stepIndex);
+    onUpdate({ ...tc, steps: updatedSteps });
   };
 
   const moveStepUp = (stepIndex) => {
     if (stepIndex === 0) return;
-    const updated = [...testCases];
-    const steps = updated[index].steps;
-    [steps[stepIndex - 1], steps[stepIndex]] = [
-      steps[stepIndex],
-      steps[stepIndex - 1],
+    const updatedSteps = [...tc.steps];
+    [updatedSteps[stepIndex - 1], updatedSteps[stepIndex]] = [
+      updatedSteps[stepIndex],
+      updatedSteps[stepIndex - 1],
     ];
-    setTestCases(updated);
+    onUpdate({ ...tc, steps: updatedSteps });
   };
 
   const moveStepDown = (stepIndex) => {
-    const updated = [...testCases];
-    const steps = updated[index].steps;
-    if (stepIndex === steps.length - 1) return;
-    [steps[stepIndex], steps[stepIndex + 1]] = [
-      steps[stepIndex + 1],
-      steps[stepIndex],
+    if (stepIndex === tc.steps.length - 1) return;
+    const updatedSteps = [...tc.steps];
+    [updatedSteps[stepIndex], updatedSteps[stepIndex + 1]] = [
+      updatedSteps[stepIndex + 1],
+      updatedSteps[stepIndex],
     ];
-    setTestCases(updated);
+    onUpdate({ ...tc, steps: updatedSteps });
   };
 
   const copyScript = () => {

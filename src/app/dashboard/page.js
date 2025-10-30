@@ -14,6 +14,8 @@ export default function Dashboard() {
   const [loading, setLoading] = useState(false);
   const [scriptLoading, setScriptLoading] = useState(null);
   const [generatedScripts, setGeneratedScripts] = useState({});
+  const [page, setPage] = useState(1);
+  const casesPerPage = 5;
 
   // ✅ Redirect to login if not authenticated
   useEffect(() => {
@@ -25,7 +27,10 @@ export default function Dashboard() {
 
     // ✅ Fetch test cases for this user
     api.fetchTestCases(storedEmail).then((data) => {
-      if (data.testCases) setTestCases(data.testCases);
+      if (data.testCases) {
+        // Show newest first
+        setTestCases(data.testCases.reverse());
+      }
     });
   }, [router]);
 
@@ -38,7 +43,11 @@ export default function Dashboard() {
 
     try {
       const data = await api.generateTestCases(input, userId);
-      if (data.testCases) setTestCases(data.testCases);
+      if (data.testCases) {
+        // ✅ Prepend new test cases to show them first
+        setTestCases((prev) => [...data.testCases, ...prev]);
+        setPage(1); // Jump to first page automatically
+      }
     } catch (err) {
       alert('Error generating test cases');
     }
@@ -49,6 +58,7 @@ export default function Dashboard() {
   const deleteAllTestCases = async () => {
     await api.deleteAllTestCases(userId);
     setTestCases([]);
+    setPage(1);
   };
 
   const saveTestCase = async (tc) => {
@@ -59,7 +69,7 @@ export default function Dashboard() {
 
   const deleteSingleTestCase = async (id) => {
     await api.deleteSingleTestCase(id, userId);
-    setTestCases(testCases.filter((tc) => tc.testCaseId !== id));
+    setTestCases((prev) => prev.filter((tc) => tc.testCaseId !== id));
   };
 
   const generatePlaywrightScript = async (tc) => {
@@ -78,6 +88,11 @@ export default function Dashboard() {
     localStorage.removeItem('userEmail');
     router.push('/'); // ✅ Client-side redirect
   };
+
+  // --- Pagination Logic ---
+  const totalPages = Math.ceil(testCases.length / casesPerPage);
+  const startIndex = (page - 1) * casesPerPage;
+  const visibleCases = testCases.slice(startIndex, startIndex + casesPerPage);
 
   return (
     <main className="min-h-screen flex flex-col items-center p-6 bg-gray-50 relative">
@@ -108,7 +123,8 @@ export default function Dashboard() {
 
       {/* --- Test Case List --- */}
       <TestCaseList
-        testCases={testCases}
+        testCases={visibleCases}
+        globalOffset={startIndex}
         setTestCases={setTestCases}
         editingIndex={editingIndex}
         setEditingIndex={setEditingIndex}
@@ -119,6 +135,29 @@ export default function Dashboard() {
         generatedScripts={generatedScripts}
         setGeneratedScripts={setGeneratedScripts}
       />
+
+      {/* --- Pagination Controls --- */}
+      {testCases.length > casesPerPage && (
+        <div className="mt-6 flex items-center gap-4">
+          <button
+            onClick={() => setPage((p) => Math.max(p - 1, 1))}
+            disabled={page === 1}
+            className="px-4 py-2 bg-gray-700 text-white rounded disabled:opacity-50 hover:bg-gray-800 transition-all duration-200"
+          >
+            Prev
+          </button>
+          <span className="font-medium">
+            Page {page} of {totalPages}
+          </span>
+          <button
+            onClick={() => setPage((p) => Math.min(p + 1, totalPages))}
+            disabled={page === totalPages}
+            className="px-4 py-2 bg-gray-700 text-white rounded disabled:opacity-50 hover:bg-gray-800 transition-all duration-200"
+          >
+            Next
+          </button>
+        </div>
+      )}
     </main>
   );
 }

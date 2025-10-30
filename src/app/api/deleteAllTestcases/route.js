@@ -13,8 +13,8 @@ export async function DELETE(req) {
         { status: 400 }
       );
 
-    // Delete the whole document for this user
-    const result = await TestCase.deleteOne({ userId });
+    // Delete ALL documents for this user
+    const result = await TestCase.deleteMany({ userId });
 
     return NextResponse.json({
       success: true,
