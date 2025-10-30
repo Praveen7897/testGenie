@@ -18,7 +18,7 @@ export default function TestCaseCard({
   };
 
   const handleStepChange = (stepIndex, value) => {
-    const updatedSteps = [...tc.steps];
+    const updatedSteps = [...(tc.steps || [])];
     updatedSteps[stepIndex] = value;
     onUpdate({ ...tc, steps: updatedSteps });
   };
@@ -29,13 +29,13 @@ export default function TestCaseCard({
   };
 
   const deleteStep = (stepIndex) => {
-    const updatedSteps = tc.steps.filter((_, i) => i !== stepIndex);
+    const updatedSteps = (tc.steps || []).filter((_, i) => i !== stepIndex);
     onUpdate({ ...tc, steps: updatedSteps });
   };
 
   const moveStepUp = (stepIndex) => {
     if (stepIndex === 0) return;
-    const updatedSteps = [...tc.steps];
+    const updatedSteps = [...(tc.steps || [])];
     [updatedSteps[stepIndex - 1], updatedSteps[stepIndex]] = [
       updatedSteps[stepIndex],
       updatedSteps[stepIndex - 1],
@@ -44,8 +44,8 @@ export default function TestCaseCard({
   };
 
   const moveStepDown = (stepIndex) => {
-    if (stepIndex === tc.steps.length - 1) return;
-    const updatedSteps = [...tc.steps];
+    if (stepIndex === (tc.steps?.length || 0) - 1) return;
+    const updatedSteps = [...(tc.steps || [])];
     [updatedSteps[stepIndex], updatedSteps[stepIndex + 1]] = [
       updatedSteps[stepIndex + 1],
       updatedSteps[stepIndex],
@@ -76,7 +76,6 @@ export default function TestCaseCard({
 
   return (
     <div className="bg-white/70 backdrop-blur-md border border-gray-200 rounded-2xl p-5 shadow-sm hover:shadow-md transition-all duration-200">
-      {/* --- Header --- */}
       <div className="flex justify-between items-center">
         <h3 className="font-semibold text-gray-800">
           <span className="text-blue-600 font-bold">{tc.testCaseId}</span>:{' '}
@@ -102,10 +101,8 @@ export default function TestCaseCard({
         </div>
       </div>
 
-      {/* --- Editable Section --- */}
       {editingIndex === index && (
         <div className="mt-4 space-y-4 animate-fadeIn">
-          {/* --- Title --- */}
           <input
             type="text"
             value={tc.title}
@@ -114,9 +111,8 @@ export default function TestCaseCard({
             className="w-full px-3 py-2 border border-gray-200 rounded-lg shadow-sm focus:ring-2 focus:ring-blue-500 focus:outline-none"
           />
 
-          {/* --- Step Editor --- */}
           <StepEditor
-            steps={tc.steps}
+            steps={tc.steps || []}
             onStepChange={handleStepChange}
             addStep={addStep}
             deleteStep={deleteStep}
@@ -124,7 +120,6 @@ export default function TestCaseCard({
             moveDown={moveStepDown}
           />
 
-          {/* --- Expected Result --- */}
           <div>
             <p className="font-medium mb-1 text-gray-700">🎯 Expected Result</p>
             <input
@@ -136,7 +131,6 @@ export default function TestCaseCard({
             />
           </div>
 
-          {/* --- Action Buttons --- */}
           <div className="flex flex-wrap gap-3 mt-3">
             <button
               onClick={() => saveTestCase(tc)}
@@ -159,7 +153,6 @@ export default function TestCaseCard({
             </button>
           </div>
 
-          {/* --- Script Display --- */}
           {generatedScripts[tc.testCaseId] && (
             <div className="mt-4 bg-gray-900 text-gray-100 rounded-xl p-4 shadow-inner overflow-auto max-h-80">
               <pre className="text-sm whitespace-pre-wrap leading-relaxed">
