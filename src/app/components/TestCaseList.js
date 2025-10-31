@@ -16,11 +16,14 @@ export default function TestCaseList({
   if (!testCases.length) return null;
 
   const handleUpdate = (index, updatedTC) => {
-    setTestCases((prev) => {
-      const copy = [...prev];
-      copy[index] = updatedTC;
-      return copy;
-    });
+    // Defer state update to avoid React render timing conflict
+    setTimeout(() => {
+      setTestCases((prev) => {
+        const copy = [...prev];
+        copy[index] = updatedTC;
+        return copy;
+      });
+    }, 0);
   };
 
   return (

@@ -21,6 +21,18 @@ export default function Dashboard() {
   const [page, setPage] = useState(1);
   const casesPerPage = 5;
 
+  // 🧠 Load saved page on mount
+  useEffect(() => {
+    const savedPage = localStorage.getItem('dashboardPage');
+    if (savedPage) setPage(Number(savedPage));
+  }, []);
+
+  // 💾 Save page on every change
+  useEffect(() => {
+    localStorage.setItem('dashboardPage', page);
+  }, [page]);
+
+  // 🧠 Load user and test cases
   useEffect(() => {
     if (typeof window === 'undefined') return;
 
@@ -35,15 +47,23 @@ export default function Dashboard() {
     setUserId(storedEmail);
     setUserName(storedName || 'User');
 
-    api.fetchTestCases(storedEmail).then((data) => {
-      if (data.testCases) setTestCases(data.testCases.reverse());
-    });
+    (async () => {
+      const data = await api.fetchTestCases(storedEmail);
+      if (data.testCases) {
+        setTestCases(data.testCases.reverse());
+        const savedPage = Number(localStorage.getItem('dashboardPage') || 1);
+        const totalPages = Math.ceil(data.testCases.length / casesPerPage);
+        // Ensure page is valid
+        setPage(savedPage > totalPages ? totalPages || 1 : savedPage);
+      }
+    })();
   }, [router]);
 
   const handleSignOut = () => {
     if (typeof window !== 'undefined') {
       localStorage.removeItem('userEmail');
       localStorage.removeItem('userName');
+      localStorage.removeItem('dashboardPage');
     }
     router.push('/');
   };
@@ -57,6 +77,7 @@ export default function Dashboard() {
       if (data.testCases) {
         setTestCases((prev) => [...data.testCases, ...prev]);
         setPage(1);
+        localStorage.setItem('dashboardPage', '1');
       }
     } catch {
       alert('Error generating test cases');
@@ -68,15 +89,16 @@ export default function Dashboard() {
     await api.deleteAllTestCases(userId);
     setTestCases([]);
     setPage(1);
+    localStorage.removeItem('dashboardPage');
   };
 
   const saveTestCase = async (tc) => {
     const res = await api.updateTestCase(tc);
-    if (res.success) {
-      alert('✅ Test case saved successfully!');
-    } else {
-      alert('❌ Failed to save test case');
-    }
+    alert(
+      res.success
+        ? '✅ Test case saved successfully!'
+        : '❌ Failed to save test case'
+    );
   };
 
   const deleteSingleTestCase = async (id) => {
@@ -85,6 +107,9 @@ export default function Dashboard() {
     if (res.success) {
       setTestCases((prev) => prev.filter((t) => t.testCaseId !== id));
       alert('🗑 Test case deleted');
+      // Keep current page valid
+      const totalPages = Math.ceil((testCases.length - 1) / casesPerPage);
+      setPage((p) => Math.min(p, totalPages || 1));
     } else {
       alert('❌ Failed to delete test case');
     }
@@ -116,17 +141,14 @@ export default function Dashboard() {
 
   return (
     <main className="min-h-screen flex flex-col items-center p-6 bg-gradient-to-br from-gray-50 via-white to-blue-50 relative">
-      {/* --- Header --- */}
+      {/* Header */}
       <header className="w-full flex justify-between items-center px-8 py-4 bg-white/80 backdrop-blur-md shadow-sm rounded-2xl mb-8 border border-gray-100">
-        {/* --- Brand Section --- */}
         <div className="flex items-center space-x-3">
           <Sparkles className="w-6 h-6 text-blue-600" />
           <h1 className="text-2xl font-semibold text-gray-800 tracking-tight">
             TestGenie <span className="text-blue-600 font-bold">AI</span>
           </h1>
         </div>
-
-        {/* --- User Section --- */}
         <div className="flex items-center space-x-6">
           {userName && (
             <motion.div
@@ -143,7 +165,6 @@ export default function Dashboard() {
               </motion.span>
             </motion.div>
           )}
-
           <motion.button
             whileHover={{ scale: 1.05 }}
             whileTap={{ scale: 0.95 }}
@@ -156,7 +177,7 @@ export default function Dashboard() {
         </div>
       </header>
 
-      {/* --- Input Section --- */}
+      {/* Input */}
       <section className="w-full max-w-3xl">
         <RequirementInput
           input={input}
@@ -167,7 +188,7 @@ export default function Dashboard() {
         />
       </section>
 
-      {/* --- Test Cases List --- */}
+      {/* Test Case List */}
       <section className="w-full max-w-3xl mt-8">
         <TestCaseList
           testCases={visibleCases}
@@ -183,8 +204,8 @@ export default function Dashboard() {
         />
       </section>
 
-      {/* --- Pagination --- */}
-      {testCases.length > casesPerPage && (
+      {/* Pagination */}
+      {testCases.length > casesPerPage && totalPages > 1 && (
         <div className="mt-10 flex items-center gap-4">
           <button
             onClick={() => setPage((p) => Math.max(p - 1, 1))}
