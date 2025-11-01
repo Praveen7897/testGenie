@@ -1,6 +1,6 @@
+import { NextResponse } from 'next/server';
 import dbConnect from '../../../lib/mongoose';
 import TestCase from '../../../models/testcase';
-import { NextResponse } from 'next/server';
 
 export async function PATCH(req) {
   try {
@@ -22,6 +22,8 @@ export async function PATCH(req) {
           'testCases.$.title': updatedTestCase.title,
           'testCases.$.steps': updatedTestCase.steps,
           'testCases.$.expected': updatedTestCase.expected,
+          // include flowName without changing other behavior
+          'testCases.$.flowName': updatedTestCase.flowName || '',
         },
       }
     );

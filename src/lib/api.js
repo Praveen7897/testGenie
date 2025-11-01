@@ -23,6 +23,7 @@ export async function updateTestCase(tc) {
         title: tc.title,
         steps: tc.steps,
         expected: tc.expected,
+        flowName: tc.flowName || '', // new field sent to backend
       },
     }),
   });

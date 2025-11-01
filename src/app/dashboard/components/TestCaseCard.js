@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import StepEditor from './StepEditor';
 
 export default function TestCaseCard({
@@ -13,6 +14,39 @@ export default function TestCaseCard({
   setGeneratedScripts,
   onUpdate,
 }) {
+  const [localTc, setLocalTc] = useState(tc);
+
+  useEffect(() => {
+    setLocalTc(tc);
+  }, [tc]);
+
+  // Listen for flowName changes from the StepEditor input — update only this card
+  useEffect(() => {
+    const handler = (e) => {
+      const { testCaseId, value } = e.detail || {};
+      // if testCaseId is null or undefined, treat it as global => ignore to avoid accidental overwrite
+      if (!testCaseId) return;
+      if (testCaseId !== tc.testCaseId) return;
+
+      // update local state and propagate up
+      setLocalTc((prev) => {
+        const updated = { ...prev, flowName: value };
+        // inform parent (onUpdate) about the change so parent state can keep in sync
+        try {
+          onUpdate(updated);
+        } catch (err) {
+          // swallow errors to keep non-breaking behavior
+          console.error('onUpdate error (flowName):', err);
+        }
+        return updated;
+      });
+    };
+
+    window.addEventListener('flowNameChanged', handler);
+    return () => window.removeEventListener('flowNameChanged', handler);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tc.testCaseId, onUpdate]);
+
   const handleEdit = (field, value) => {
     onUpdate({ ...tc, [field]: value });
   };
@@ -77,10 +111,18 @@ export default function TestCaseCard({
   return (
     <div className="bg-white/70 backdrop-blur-md border border-gray-200 rounded-2xl p-5 shadow-sm hover:shadow-md transition-all duration-200">
       <div className="flex justify-between items-center">
-        <h3 className="font-semibold text-gray-800">
-          <span className="text-blue-600 font-bold">{tc.testCaseId}</span>:{' '}
-          {tc.title}
-        </h3>
+        <div>
+          <h3 className="font-semibold text-gray-800">
+            <span className="text-blue-600 font-bold">{tc.testCaseId}</span>:{' '}
+            {tc.title}
+          </h3>
+          {/* Small tag for flowName (non-intrusive) */}
+          {localTc.flowName && (
+            <div className="inline-block mt-2 text-xs bg-blue-100 text-blue-700 px-2 py-1 rounded-full">
+              {localTc.flowName}
+            </div>
+          )}
+        </div>
 
         <div className="flex space-x-2">
           <button
@@ -111,7 +153,9 @@ export default function TestCaseCard({
             className="w-full px-3 py-2 border border-gray-200 rounded-lg shadow-sm focus:ring-2 focus:ring-blue-500 focus:outline-none"
           />
 
+          {/* pass testCaseId to StepEditor so its flow input emits that id */}
           <StepEditor
+            testCaseId={tc.testCaseId}
             steps={tc.steps || []}
             onStepChange={handleStepChange}
             addStep={addStep}

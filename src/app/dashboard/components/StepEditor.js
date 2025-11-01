@@ -1,3 +1,5 @@
+import React from 'react';
+
 export default function StepEditor({
   steps,
   onStepChange,
@@ -5,10 +7,30 @@ export default function StepEditor({
   deleteStep,
   moveUp,
   moveDown,
+  testCaseId, // new optional prop - parent should pass testCaseId
 }) {
   return (
     <div className="mt-4 w-full">
       <p className="font-semibold mb-2 text-gray-700">🧩 Test Steps</p>
+
+      {/* Flow Name input that emits an event with testCaseId */}
+      <div className="mb-3">
+        <label className="block text-sm font-medium text-gray-600 mb-1">
+          Flow Name
+        </label>
+        <input
+          id={`flowNameInput-${testCaseId || 'generic'}`}
+          name="flowName"
+          placeholder="e.g., Login Flow"
+          className="w-full p-2 border border-gray-200 rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-400 mb-3"
+          onChange={(e) => {
+            const evt = new CustomEvent('flowNameChanged', {
+              detail: { testCaseId: testCaseId || null, value: e.target.value },
+            });
+            window.dispatchEvent(evt);
+          }}
+        />
+      </div>
 
       <div className="space-y-2">
         {steps.map((step, idx) => (

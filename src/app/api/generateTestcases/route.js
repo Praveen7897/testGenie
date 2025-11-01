@@ -30,6 +30,95 @@ function createISTQBMockCase(
   };
 }
 
+// Extract flow name (unchanged)
+function extractFlowName(requirement) {
+  if (!requirement || typeof requirement !== 'string') return '';
+
+  const explicit1 = requirement.match(/flow\s*[:\-]\s*([A-Za-z0-9\s]+)/i);
+  if (explicit1 && explicit1[1]) return explicit1[1].trim();
+
+  const explicit2 = requirement.match(/([A-Za-z0-9\s]+?)\s+flow\b/i);
+  if (explicit2 && explicit2[1]) return explicit2[1].trim();
+
+  const keywords = [
+    'login',
+    'signin',
+    'signup',
+    'register',
+    'checkout',
+    'payment',
+    'cart',
+    'add to cart',
+    'reset password',
+    'password reset',
+    'profile',
+    'search',
+    'logout',
+    'upload',
+    'download',
+    'subscribe',
+    'purchase',
+    'order',
+  ];
+  const text = requirement.toLowerCase();
+  for (const kw of keywords) {
+    if (text.includes(kw)) {
+      const name = kw
+        .split(' ')
+        .map((w) => (w.length > 0 ? w[0].toUpperCase() + w.slice(1) : w))
+        .join(' ');
+      return name.toLowerCase().includes('flow') ? name : `${name} Flow`;
+    }
+  }
+
+  const actionMatch = requirement.match(
+    /(?:as a .*?,?\s*)?(?:i|user)\s+(?:should|must|can|want to|want)\s+(?:be able to\s+)?([a-zA-Z0-9\s]{2,80})/i
+  );
+  if (actionMatch && actionMatch[1]) {
+    const words = actionMatch[1].trim().split(/\s+/).slice(0, 3);
+    return `${words
+      .map((w) => w[0].toUpperCase() + w.slice(1))
+      .join(' ')} Flow`;
+  }
+
+  const words = requirement
+    .replace(/[^a-zA-Z0-9\s]/g, ' ')
+    .split(/\s+/)
+    .filter((w) => w.length > 2);
+  if (words.length === 0) return 'General Flow';
+  if (words.length === 1)
+    return `${words[0][0].toUpperCase() + words[0].slice(1)} Flow`;
+  return `${words[0][0].toUpperCase() + words[0].slice(1)} ${
+    words[1][0].toUpperCase() + words[1].slice(1)
+  } Flow`;
+}
+
+// 🔁 Retry logic for OpenAI calls
+async function callOpenAIWithRetry(prompt, retries = 3, delay = 2000) {
+  for (let i = 0; i < retries; i++) {
+    try {
+      const response = await openai.chat.completions.create({
+        model: 'gpt-4o-mini',
+        messages: [{ role: 'user', content: prompt }],
+        temperature: 0.4,
+      });
+      return response;
+    } catch (err) {
+      if (err.status === 429 && i < retries - 1) {
+        console.warn(
+          `⚠️ Rate limit hit (attempt ${i + 1}/${retries}). Retrying in ${
+            delay / 1000
+          }s...`
+        );
+        await new Promise((resolve) => setTimeout(resolve, delay));
+        delay *= 2; // exponential backoff
+      } else {
+        throw err;
+      }
+    }
+  }
+}
+
 export async function POST(req) {
   await dbConnect();
 
@@ -43,17 +132,17 @@ export async function POST(req) {
       );
     }
 
-    // 🔍 Find the user's previous test cases to continue numbering
     const previousDocs = await TestCase.find({ userId });
     const totalPreviousCases = previousDocs.reduce(
       (sum, doc) => sum + doc.testCases.length,
       0
     );
 
+    const flowName = extractFlowName(requirement);
     let testCases = [];
 
-    // 🧩 Mock Data (for local/dev mode)
     if (process.env.USE_OPENAI === 'false') {
+      // 🧩 Mock Data
       testCases = [
         createISTQBMockCase(
           totalPreviousCases + 0,
@@ -65,44 +154,29 @@ export async function POST(req) {
           ],
           [
             'Navigate to the login page.',
-            'Enter a valid username in the username field.',
-            'Enter the correct password in the password field.',
-            'Click the "Login" button.',
+            'Enter valid username.',
+            'Enter password.',
+            'Click "Login".',
           ],
-          'User is redirected to the dashboard and sees a welcome message.'
+          'User is redirected to dashboard with welcome message.'
         ),
         createISTQBMockCase(
           totalPreviousCases + 1,
           'Login Failure with Invalid Password',
-          'To verify that the system displays an appropriate error message when incorrect credentials are entered.',
+          'To verify system shows an error when invalid credentials are entered.',
           ['User has an existing account.', 'Application is accessible.'],
           [
             'Navigate to the login page.',
-            'Enter a valid username.',
-            'Enter an incorrect password.',
-            'Click the "Login" button.',
+            'Enter valid username.',
+            'Enter wrong password.',
+            'Click "Login".',
           ],
-          'System displays "Invalid credentials" and remains on the login page.'
-        ),
-        createISTQBMockCase(
-          totalPreviousCases + 2,
-          'Password Reset Functionality',
-          'To verify that users can successfully reset their password through the "Forgot Password" flow.',
-          [
-            'User has a registered email address.',
-            'Application supports password reset.',
-          ],
-          [
-            'Click on "Forgot Password" link on the login page.',
-            'Enter registered email and click "Submit".',
-            'Check for reset password email in inbox.',
-            'Click the link in the email and set a new password.',
-          ],
-          'User is able to log in successfully with the new password.'
+          'System displays "Invalid credentials".'
         ),
       ];
+      testCases = testCases.map((tc) => ({ ...tc, flowName }));
     } else {
-      // 🧠 OpenAI-based ISTQB-style generation
+      // 🧠 OpenAI generation with retry handling
       const prompt = `
 You are a senior ISTQB-certified QA engineer. 
 Generate 3 to 5 professional test cases for the following requirement:
@@ -124,13 +198,9 @@ Each test case must be structured as:
 Output in plain text, well formatted.
 `;
 
-      const response = await openai.chat.completions.create({
-        model: 'gpt-4o-mini',
-        messages: [{ role: 'user', content: prompt }],
-        temperature: 0.4,
-      });
-
+      const response = await callOpenAIWithRetry(prompt);
       const content = response.choices[0].message.content;
+
       const rawCases = content.split(/\n\s*---\s*\n/).filter(Boolean);
 
       testCases = rawCases.map((block, i) => ({
@@ -146,33 +216,33 @@ Output in plain text, well formatted.
             )?.[1]
             ?.trim()
             .split('\n') || [],
-        steps: (
-          block.match(
+        steps:
+          (block.match(
             /\*\*Test Steps:\*\*\s*([\s\S]*?)\*\*Expected Result:\*\*/
-          )?.[1] || ''
-        )
-          .trim()
-          .split('\n')
-          .map((s) => s.replace(/^\d+\.\s*/, '').trim())
-          .filter(Boolean),
+          ) || [])[1]
+            ?.trim()
+            .split('\n')
+            .map((s) => s.replace(/^\d+\.\s*/, '').trim())
+            .filter(Boolean) || [],
         expected:
-          block.match(/\*\*Expected Result:\*\*\s*(.*)/)?.[1]?.trim() ||
-          'Expected behavior not defined.',
+          block.match(/\*\*Expected Result:\*\*\s*(.*)/)?.[1]?.trim() || '',
         script: '',
+        flowName,
       }));
     }
 
-    // ✅ FIX: ensure all generated test cases start with empty script
-    testCases.forEach((tc) => (tc.script = ''));
+    // Ensure every test case has script + flowName
+    testCases.forEach((tc) => {
+      tc.script = tc.script || '';
+      tc.flowName = tc.flowName || flowName;
+    });
 
-    // 💾 Save to MongoDB
     const newDoc = await TestCase.create({ userId, requirement, testCases });
-
     return NextResponse.json({ success: true, testCases: newDoc.testCases });
   } catch (err) {
-    console.error('Generate testcases error:', err);
+    console.error('❌ Generate testcases error:', err);
     return NextResponse.json(
-      { success: false, error: 'Failed to generate test cases' },
+      { success: false, error: err.message || 'Failed to generate test cases' },
       { status: 500 }
     );
   }
