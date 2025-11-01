@@ -94,7 +94,7 @@ export default function Dashboard() {
     }
   };
 
-  // ✅ Pagination
+  // ✅ Pagination logic
   const safeTestCases = Array.isArray(testCases) ? testCases : [];
   const totalPages = Math.ceil(safeTestCases.length / casesPerPage);
   const currentPage = Math.min(page, totalPages || 1);
@@ -105,7 +105,8 @@ export default function Dashboard() {
   );
 
   return (
-    <div className="flex flex-col h-full">
+    <div className="flex flex-col h-full relative">
+      {/* Sticky header for requirement input */}
       <div className="sticky top-0 z-20 bg-gray-50 border-b border-gray-200">
         <div className="w-full max-w-3xl mx-auto py-4 px-4">
           <RequirementInput
@@ -118,7 +119,8 @@ export default function Dashboard() {
         </div>
       </div>
 
-      <div className="flex-1 overflow-y-auto pt-6 pb-10">
+      {/* Scrollable content */}
+      <div className="flex-1 overflow-y-auto pt-6 pb-24">
         <div className="w-full max-w-3xl mx-auto">
           <TestCaseList
             testCases={visibleCases}
@@ -132,30 +134,35 @@ export default function Dashboard() {
             generatedScripts={generatedScripts}
             setGeneratedScripts={setGeneratedScripts}
           />
-
-          {totalPages > 1 && (
-            <div className="mt-10 flex justify-center items-center gap-4">
-              <button
-                onClick={() => setPage((p) => Math.max(p - 1, 1))}
-                disabled={currentPage === 1}
-                className="px-4 py-2 bg-indigo-600 text-white rounded-lg disabled:opacity-50 hover:bg-indigo-700 transition-all"
-              >
-                Prev
-              </button>
-              <span className="font-medium text-gray-700">
-                Page {currentPage} of {totalPages}
-              </span>
-              <button
-                onClick={() => setPage((p) => Math.min(p + 1, totalPages))}
-                disabled={currentPage === totalPages}
-                className="px-4 py-2 bg-indigo-600 text-white rounded-lg disabled:opacity-50 hover:bg-indigo-700 transition-all"
-              >
-                Next
-              </button>
-            </div>
-          )}
         </div>
       </div>
+
+      {/* ✅ Fixed pagination bar - Muted Gray Variant */}
+      {totalPages > 1 && (
+        <div className="fixed bottom-0 left-60 right-0 bg-white/80 backdrop-blur-sm border-t border-gray-200 py-3 flex justify-center items-center gap-4 z-30">
+          <button
+            onClick={() => setPage((p) => Math.max(p - 1, 1))}
+            disabled={currentPage === 1}
+            className="px-4 py-2 rounded-lg bg-gray-200 text-gray-800 font-medium 
+                 hover:bg-gray-300 disabled:opacity-50 transition-all shadow-sm"
+          >
+            Prev
+          </button>
+
+          <span className="font-medium text-gray-700">
+            Page {currentPage} of {totalPages}
+          </span>
+
+          <button
+            onClick={() => setPage((p) => Math.min(p + 1, totalPages))}
+            disabled={currentPage === totalPages}
+            className="px-4 py-2 rounded-lg bg-gray-200 text-gray-800 font-medium 
+                 hover:bg-gray-300 disabled:opacity-50 transition-all shadow-sm"
+          >
+            Next
+          </button>
+        </div>
+      )}
     </div>
   );
 }
