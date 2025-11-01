@@ -1,6 +1,7 @@
 // src/app/layout.js
 import { Geist, Geist_Mono } from 'next/font/google';
 import './globals.css';
+import { DashboardProvider } from './dashboard/DashboardContext'; // ✅ Import provider
 
 const geistSans = Geist({
   variable: '--font-geist-sans',
@@ -23,7 +24,8 @@ export default function RootLayout({ children }) {
       <body
         className={`${geistSans.variable} ${geistMono.variable} antialiased bg-gray-100`}
       >
-        {children}
+        {/* ✅ Wrap entire app in provider */}
+        <DashboardProvider>{children}</DashboardProvider>
       </body>
     </html>
   );

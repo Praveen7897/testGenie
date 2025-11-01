@@ -1,3 +1,4 @@
+'use client';
 import TestCaseCard from './TestCaseCard';
 import { motion, AnimatePresence } from 'framer-motion';
 
@@ -13,25 +14,32 @@ export default function TestCaseList({
   generatedScripts,
   setGeneratedScripts,
 }) {
-  if (!testCases.length) return null;
+  // ✅ Defensive guard to ensure array safety
+  const safeCases = Array.isArray(testCases) ? testCases : [];
+
+  if (!safeCases.length) {
+    return (
+      <div className="text-center text-gray-500 mt-10">
+        No test cases found. Try generating new ones.
+      </div>
+    );
+  }
 
   const handleUpdate = (index, updatedTC) => {
-    // Defer state update to avoid React render timing conflict
-    setTimeout(() => {
-      setTestCases((prev) => {
-        const copy = [...prev];
-        copy[index] = updatedTC;
-        return copy;
-      });
-    }, 0);
+    setTestCases((prev) => {
+      if (!Array.isArray(prev)) return [];
+      const copy = [...prev];
+      copy[index] = updatedTC;
+      return copy;
+    });
   };
 
   return (
     <div className="mt-10 w-full max-w-3xl space-y-6 mx-auto">
       <AnimatePresence>
-        {testCases.map((tc, index) => (
+        {safeCases.map((tc, index) => (
           <motion.div
-            key={tc.testCaseId}
+            key={tc.testCaseId || index}
             initial={{ opacity: 0, y: 15 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -15 }}
