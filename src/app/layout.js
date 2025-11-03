@@ -24,7 +24,7 @@ export default function RootLayout({ children }) {
       <body
         className={`${geistSans.variable} ${geistMono.variable} antialiased bg-gray-100`}
       >
-        {/* ✅ Wrap entire app in provider */}
+        {/* ✅ Wrap entire app in proider */}
         <DashboardProvider>{children}</DashboardProvider>
       </body>
     </html>
