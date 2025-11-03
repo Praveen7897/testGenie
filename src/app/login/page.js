@@ -9,11 +9,12 @@ export default function LoginPage() {
   const router = useRouter();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [loading, setLoading] = useState(false);
+  const [loginLoading, setLoginLoading] = useState(false);
+  const [signupLoading, setSignupLoading] = useState(false);
 
   const handleLogin = async () => {
     if (!email || !password) return alert('Please enter email and password');
-    setLoading(true);
+    setLoginLoading(true);
     try {
       const data = await api.loginUser(email, password);
       if (data.success) {
@@ -27,13 +28,13 @@ export default function LoginPage() {
     } catch (err) {
       alert('Network error, please try again.');
     } finally {
-      setLoading(false);
+      setLoginLoading(false);
     }
   };
 
   const handleSignup = async () => {
     if (!email || !password) return alert('Please enter email and password');
-    setLoading(true);
+    setSignupLoading(true);
     try {
       const data = await api.signupUser(email, password);
       if (data.success) {
@@ -44,7 +45,7 @@ export default function LoginPage() {
     } catch (err) {
       alert('Network error, please try again.');
     } finally {
-      setLoading(false);
+      setSignupLoading(false);
     }
   };
 
@@ -91,20 +92,20 @@ export default function LoginPage() {
               whileHover={{ scale: 1.03 }}
               whileTap={{ scale: 0.97 }}
               onClick={handleLogin}
-              disabled={loading}
+              disabled={loginLoading || signupLoading}
               className="flex-1 px-4 py-2 bg-gradient-to-r from-blue-600 to-indigo-600 text-white rounded-lg shadow-md hover:opacity-90 transition"
             >
-              {loading ? 'Logging in...' : 'Login'}
+              {loginLoading ? 'Logging in...' : 'Login'}
             </motion.button>
 
             <motion.button
               whileHover={{ scale: 1.03 }}
               whileTap={{ scale: 0.97 }}
               onClick={handleSignup}
-              disabled={loading}
+              disabled={signupLoading || loginLoading}
               className="flex-1 px-4 py-2 bg-gradient-to-r from-green-500 to-emerald-600 text-white rounded-lg shadow-md hover:opacity-90 transition"
             >
-              {loading ? 'Signing up...' : 'Signup'}
+              {signupLoading ? 'Signing up...' : 'Signup'}
             </motion.button>
           </div>
         </div>
