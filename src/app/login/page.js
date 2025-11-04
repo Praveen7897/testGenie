@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import * as api from '../../lib/api';
 import { motion } from 'framer-motion';
+import Image from 'next/image';
 
 export default function LoginPage() {
   const router = useRouter();
@@ -50,33 +51,49 @@ export default function LoginPage() {
   };
 
   return (
-    <main className="min-h-screen flex items-center justify-center bg-gradient-to-br from-slate-50 to-blue-100 px-4">
+    <main className="min-h-screen flex items-center justify-center bg-gradient-to-br from-blue-50 via-indigo-100 to-purple-200 px-4">
       <motion.div
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.6 }}
-        className="bg-white/90 backdrop-blur-lg p-8 rounded-2xl shadow-xl w-full max-w-md border border-gray-200"
+        className="bg-white/90 backdrop-blur-xl p-8 rounded-2xl shadow-2xl w-full max-w-md border border-gray-200"
       >
-        <motion.h1
-          initial={{ opacity: 0, scale: 0.8 }}
+        {/* ✅ Larger logo inline with text and centered */}
+        <motion.div
+          initial={{ opacity: 0, scale: 0.95 }}
           animate={{ opacity: 1, scale: 1 }}
           transition={{ duration: 0.5 }}
-          className="text-3xl font-bold text-center mb-6 bg-gradient-to-r from-blue-600 to-indigo-600 bg-clip-text text-transparent"
+          className="flex items-center justify-center mb-8 space-x-4 -translate-x-6 sm:-translate-x-8"
         >
-          🤖 TestGenie AI
-        </motion.h1>
+          <div className="relative w-24 h-24 sm:w-28 sm:h-28">
+            <Image
+              src="/testgenie-logo.png"
+              alt="Test Genie AI Logo"
+              fill
+              className="object-contain drop-shadow-xl contrast-[1.3] brightness-[1.15]"
+              priority
+            />
+          </div>
 
-        <p className="text-gray-600 text-center mb-8">
-          Smart Test Case Generation Powered by AI
-        </p>
+          <div className="flex flex-col justify-center text-left">
+            <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight text-gray-900 flex items-center space-x-1">
+              <span>Test Genie</span>
+              <span className="text-indigo-600 font-semibold">AI</span>
+            </h1>
+            <p className="text-gray-600 text-sm sm:text-base">
+              Smart Test Case Generation
+            </p>
+          </div>
+        </motion.div>
 
+        {/* ✅ Form section */}
         <div className="space-y-4">
           <input
             type="email"
             placeholder="Enter your email"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            className="w-full p-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 transition"
+            className="w-full p-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 transition"
           />
 
           <input
@@ -84,7 +101,7 @@ export default function LoginPage() {
             placeholder="Enter your password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            className="w-full p-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 transition"
+            className="w-full p-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 transition"
           />
 
           <div className="flex space-x-4 mt-4">
