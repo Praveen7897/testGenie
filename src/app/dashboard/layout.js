@@ -4,7 +4,7 @@ import { DashboardProvider } from './DashboardContext';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { LogOut, Sparkles } from 'lucide-react';
+import { LogOut } from 'lucide-react';
 
 export default function DashboardLayout({ children }) {
   const pathname = usePathname();
@@ -27,9 +27,13 @@ export default function DashboardLayout({ children }) {
     <DashboardProvider>
       <div className="flex h-screen bg-gray-100">
         {/* Fixed Header */}
-        <header className="fixed top-0 left-0 right-0 h-16 bg-white border-b border-gray-200 flex items-center justify-between px-8 shadow-sm z-20">
-          <div className="flex items-center gap-3">
-            <Sparkles className="w-6 h-6 text-indigo-600" />
+        <header className="fixed top-0 left-0 right-0 h-16 bg-white border-b border-gray-200 flex items-center justify-between pl-4 pr-8 shadow-sm z-20">
+          <div className="flex items-center gap-1.5">
+            <img
+              src="/testgenie-logo.png"
+              alt="TestGenie Logo"
+              className="w-16 h-16 object-contain"
+            />
             <h1 className="text-2xl font-semibold text-gray-800">
               TestGenie <span className="text-indigo-600 font-bold">AI</span>
             </h1>
