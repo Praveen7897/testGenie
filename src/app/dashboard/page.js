@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import RequirementInput from './components/RequirementInput';
 import TestCaseList from './components/TestCaseList';
+import ManualTestCaseModal from './components/ManualTestcaseModal';
 import * as api from '../../lib/api';
 import { useDashboard } from './DashboardContext';
 
@@ -14,10 +15,10 @@ export default function Dashboard() {
   const [scriptLoading, setScriptLoading] = useState(null);
   const [generatedScripts, setGeneratedScripts] = useState({});
   const [editingIndex, setEditingIndex] = useState(null);
+  const [manualOpen, setManualOpen] = useState(false);
   const { testCases, setTestCases, page, setPage, casesPerPage, userId } =
     useDashboard();
 
-  // Redirect unauthenticated users
   useEffect(() => {
     const storedEmail = localStorage.getItem('userEmail');
     if (!storedEmail) router.push('/');
@@ -30,11 +31,14 @@ export default function Dashboard() {
     try {
       const data = await api.generateTestCases(input, userId);
       if (Array.isArray(data?.testCases)) {
-        const updated = [
-          ...data.testCases,
-          ...(Array.isArray(testCases) ? testCases : []),
-        ];
-        setTestCases(updated);
+        const mappedCases = data.testCases.map((tc) => ({
+          ...tc,
+          flow: input || 'AI Generated Flow',
+        }));
+        setTestCases((prev) => [
+          ...mappedCases,
+          ...(Array.isArray(prev) ? prev : []),
+        ]);
         setPage(1);
       }
     } catch (err) {
@@ -94,9 +98,18 @@ export default function Dashboard() {
     }
   };
 
-  // ✅ Pagination logic
+  const handleManualSaved = (savedCase) => {
+    const enriched = {
+      ...savedCase,
+      flow: input || 'Manual Flow',
+      testCaseId: savedCase.testCaseId || Date.now(),
+    };
+    setTestCases((prev) => [enriched, ...(Array.isArray(prev) ? prev : [])]);
+  };
+
   const safeTestCases = Array.isArray(testCases) ? testCases : [];
-  const totalPages = Math.ceil(safeTestCases.length / casesPerPage);
+  const totalTestCases = safeTestCases.length;
+  const totalPages = Math.ceil(totalTestCases / casesPerPage);
   const currentPage = Math.min(page, totalPages || 1);
   const startIndex = (currentPage - 1) * casesPerPage;
   const visibleCases = safeTestCases.slice(
@@ -106,7 +119,6 @@ export default function Dashboard() {
 
   return (
     <div className="flex flex-col h-full relative">
-      {/* Sticky header for requirement input */}
       <div className="sticky top-0 z-20 bg-gray-50 border-b border-gray-200">
         <div className="w-full max-w-3xl mx-auto py-4 px-4">
           <RequirementInput
@@ -115,11 +127,11 @@ export default function Dashboard() {
             loading={loading}
             onGenerate={generateAITestCases}
             onDeleteAll={deleteAllTestCases}
+            onManualAdd={() => setManualOpen(true)}
           />
         </div>
       </div>
 
-      {/* Scrollable content */}
       <div className="flex-1 overflow-y-auto pt-6 pb-24">
         <div className="w-full max-w-3xl mx-auto">
           <TestCaseList
@@ -133,18 +145,19 @@ export default function Dashboard() {
             scriptLoading={scriptLoading}
             generatedScripts={generatedScripts}
             setGeneratedScripts={setGeneratedScripts}
+            page={page}
+            casesPerPage={casesPerPage}
+            totalTestCases={totalTestCases} // For correct descending numbering
           />
         </div>
       </div>
 
-      {/* ✅ Fixed pagination bar - Muted Gray Variant */}
       {totalPages > 1 && (
         <div className="fixed bottom-0 left-60 right-0 bg-white/80 backdrop-blur-sm border-t border-gray-200 py-3 flex justify-center items-center gap-4 z-30">
           <button
             onClick={() => setPage((p) => Math.max(p - 1, 1))}
             disabled={currentPage === 1}
-            className="px-4 py-2 rounded-lg bg-gray-200 text-gray-800 font-medium 
-                 hover:bg-gray-300 disabled:opacity-50 transition-all shadow-sm"
+            className="px-4 py-2 rounded-lg bg-gray-200 text-gray-800 font-medium hover:bg-gray-300 disabled:opacity-50 transition-all shadow-sm"
           >
             Prev
           </button>
@@ -156,12 +169,20 @@ export default function Dashboard() {
           <button
             onClick={() => setPage((p) => Math.min(p + 1, totalPages))}
             disabled={currentPage === totalPages}
-            className="px-4 py-2 rounded-lg bg-gray-200 text-gray-800 font-medium 
-                 hover:bg-gray-300 disabled:opacity-50 transition-all shadow-sm"
+            className="px-4 py-2 rounded-lg bg-gray-200 text-gray-800 font-medium hover:bg-gray-300 disabled:opacity-50 transition-all shadow-sm"
           >
             Next
           </button>
         </div>
+      )}
+
+      {manualOpen && (
+        <ManualTestCaseModal
+          onClose={() => setManualOpen(false)}
+          onSaved={handleManualSaved}
+          userId={userId}
+          requirement={input}
+        />
       )}
     </div>
   );

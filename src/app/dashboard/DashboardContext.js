@@ -11,7 +11,6 @@ export function DashboardProvider({ children }) {
   const [loading, setLoading] = useState(false);
   const [userId, setUserId] = useState(null);
 
-  // ✅ Load from localStorage on mount
   useEffect(() => {
     const savedPage = Number(localStorage.getItem('dashboardPage'));
     if (savedPage && !isNaN(savedPage)) setPage(savedPage);
@@ -23,7 +22,6 @@ export function DashboardProvider({ children }) {
     if (storedEmail) setUserId(storedEmail);
   }, []);
 
-  // ✅ Persist to localStorage whenever page/testCases change
   useEffect(() => {
     localStorage.setItem('dashboardPage', String(page));
   }, [page]);
@@ -34,17 +32,17 @@ export function DashboardProvider({ children }) {
     else localStorage.removeItem('dashboardTestCases');
   }, [testCases]);
 
-  // ✅ Fetch from API only once when userId loads (if not already cached)
+  // Fetch test cases once when userId loads, only if not cached
   useEffect(() => {
     if (!userId) return;
-    if (testCases.length > 0) return; // avoid refetch if we already have cache
+    if (testCases.length > 0) return;
 
     (async () => {
       try {
         setLoading(true);
         const data = await api.fetchTestCases(userId);
         const list = Array.isArray(data?.testCases)
-          ? data.testCases.reverse()
+          ? data.testCases.sort((a, b) => b.testCaseId - a.testCaseId) // newest first
           : [];
         setTestCases(list);
       } catch (err) {

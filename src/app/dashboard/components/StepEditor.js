@@ -7,7 +7,8 @@ export default function StepEditor({
   deleteStep,
   moveUp,
   moveDown,
-  testCaseId, // new optional prop - parent should pass testCaseId
+  testCaseId,
+  flowName, // ✅ added prop
 }) {
   return (
     <div className="mt-4 w-full">
@@ -23,6 +24,7 @@ export default function StepEditor({
           name="flowName"
           placeholder="e.g., Login Flow"
           className="w-full p-2 border border-gray-200 rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-400 mb-3"
+          value={flowName || ''} // ✅ controlled input
           onChange={(e) => {
             const evt = new CustomEvent('flowNameChanged', {
               detail: { testCaseId: testCaseId || null, value: e.target.value },

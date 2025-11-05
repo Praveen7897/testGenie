@@ -132,18 +132,20 @@ export async function POST(req) {
       );
     }
 
+    // Count previous testcases across all docs for that user to create incremental IDs
     const previousDocs = await TestCase.find({ userId });
     const totalPreviousCases = previousDocs.reduce(
-      (sum, doc) => sum + doc.testCases.length,
+      (sum, doc) =>
+        sum + (Array.isArray(doc.testCases) ? doc.testCases.length : 0),
       0
     );
 
     const flowName = extractFlowName(requirement);
-    let testCases = [];
+    let candidateTestCases = [];
 
     if (process.env.USE_OPENAI === 'false') {
-      // 🧩 Mock Data
-      testCases = [
+      // Mock Data
+      candidateTestCases = [
         createISTQBMockCase(
           totalPreviousCases + 0,
           'Successful Login with Valid Credentials',
@@ -174,9 +176,12 @@ export async function POST(req) {
           'System displays "Invalid credentials".'
         ),
       ];
-      testCases = testCases.map((tc) => ({ ...tc, flowName }));
+      candidateTestCases = candidateTestCases.map((tc) => ({
+        ...tc,
+        flowName,
+      }));
     } else {
-      // 🧠 OpenAI generation with retry handling
+      // OpenAI generation with retry handling
       const prompt = `
 You are a senior ISTQB-certified QA engineer. 
 Generate 3 to 5 professional test cases for the following requirement:
@@ -200,10 +205,9 @@ Output in plain text, well formatted.
 
       const response = await callOpenAIWithRetry(prompt);
       const content = response.choices[0].message.content;
-
       const rawCases = content.split(/\n\s*---\s*\n/).filter(Boolean);
 
-      testCases = rawCases.map((block, i) => ({
+      candidateTestCases = rawCases.map((block, i) => ({
         testCaseId: createIncrementalId(totalPreviousCases + i),
         title:
           block.match(/\*\*Title:\*\*\s*(.*)/)?.[1]?.trim() ||
@@ -215,7 +219,9 @@ Output in plain text, well formatted.
               /\*\*Preconditions:\*\*\s*([\s\S]*?)\*\*Test Steps:\*\*/
             )?.[1]
             ?.trim()
-            .split('\n') || [],
+            .split('\n')
+            .map((s) => s.trim())
+            .filter(Boolean) || [],
         steps:
           (block.match(
             /\*\*Test Steps:\*\*\s*([\s\S]*?)\*\*Expected Result:\*\*/
@@ -231,14 +237,55 @@ Output in plain text, well formatted.
       }));
     }
 
-    // Ensure every test case has script + flowName
-    testCases.forEach((tc) => {
+    // Ensure defaults
+    candidateTestCases.forEach((tc, idx) => {
       tc.script = tc.script || '';
       tc.flowName = tc.flowName || flowName;
+      if (!tc.testCaseId)
+        tc.testCaseId = createIncrementalId(totalPreviousCases + idx);
     });
 
-    const newDoc = await TestCase.create({ userId, requirement, testCases });
-    return NextResponse.json({ success: true, testCases: newDoc.testCases });
+    // --- DUPLICATE CHECK: for each candidate test case, check whether a testcase with same title or expected exists for this user
+    const nonDuplicateTestCases = [];
+    for (const tc of candidateTestCases) {
+      const dup = await TestCase.findOne({
+        userId,
+        $or: [
+          { 'testCases.title': tc.title },
+          { 'testCases.expected': tc.expected },
+        ],
+      });
+
+      if (!dup) {
+        nonDuplicateTestCases.push(tc);
+      }
+    }
+
+    if (nonDuplicateTestCases.length === 0) {
+      return NextResponse.json({
+        success: true,
+        message: 'No new test cases to add (duplicates filtered).',
+        testCases: [],
+      });
+    }
+
+    // Append new testcases in a single TestCase document per requirement: if a doc with same userId+requirement exists, append; else create new doc
+    let targetDoc = await TestCase.findOne({ userId, requirement });
+    if (targetDoc) {
+      targetDoc.testCases = targetDoc.testCases.concat(nonDuplicateTestCases);
+      await targetDoc.save();
+    } else {
+      targetDoc = await TestCase.create({
+        userId,
+        requirement,
+        testCases: nonDuplicateTestCases,
+      });
+    }
+
+    return NextResponse.json({
+      success: true,
+      testCases: nonDuplicateTestCases,
+    });
   } catch (err) {
     console.error('❌ Generate testcases error:', err);
     return NextResponse.json(

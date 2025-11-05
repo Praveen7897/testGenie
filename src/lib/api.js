@@ -76,3 +76,13 @@ export const loginUser = async (email, password) => {
   console.log('Login response:', data); // <-- add this to see response
   return data;
 };
+
+// add to src/lib/api.js
+export async function createManualTestCase(userId, requirement, testCase) {
+  const res = await fetch('/api/manualTestcase', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ userId, requirement, testCase }),
+  });
+  return res.json();
+}

@@ -12,7 +12,12 @@ export async function GET() {
         $group: {
           _id: '$userId',
           totalCases: { $sum: 1 },
-          aiCases: { $sum: 1 }, // ✅ treat all as AI generated
+          aiCases: {
+            $sum: { $cond: [{ $eq: ['$testCases.source', 'ai'] }, 1, 0] },
+          },
+          manualCases: {
+            $sum: { $cond: [{ $eq: ['$testCases.source', 'manual'] }, 1, 0] },
+          },
           lastUpdated: { $max: '$updatedAt' },
         },
       },

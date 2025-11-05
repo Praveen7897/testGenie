@@ -10,6 +10,7 @@ export async function GET() {
     const allTestCases = cases.flatMap((c) => c.testCases || []);
 
     const totalCases = allTestCases.length;
+
     const totalFlows = new Set(
       allTestCases.map((tc) => tc.flowName).filter(Boolean)
     ).size;
@@ -20,9 +21,11 @@ export async function GET() {
           totalCases
         : 0;
 
-    // Treat everything as AI-generated for now
-    const aiGenerated = totalCases;
-    const manualCases = 0;
+    // Count by source
+    const aiGenerated = allTestCases.filter((tc) => tc.source === 'ai').length;
+    const manualCases = allTestCases.filter(
+      (tc) => tc.source === 'manual'
+    ).length;
 
     return NextResponse.json({
       totalCases,

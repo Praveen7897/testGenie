@@ -16,75 +16,77 @@ export default function TestCaseCard({
 }) {
   const [localTc, setLocalTc] = useState(tc);
 
+  // Sync local state when parent tc changes
   useEffect(() => {
     setLocalTc(tc);
   }, [tc]);
 
-  // Listen for flowName changes from the StepEditor input — update only this card
+  // Only listen to flowName change events and update local state
   useEffect(() => {
     const handler = (e) => {
       const { testCaseId, value } = e.detail || {};
-      // if testCaseId is null or undefined, treat it as global => ignore to avoid accidental overwrite
-      if (!testCaseId) return;
-      if (testCaseId !== tc.testCaseId) return;
+      if (!testCaseId || testCaseId !== tc.testCaseId) return;
 
-      // update local state and propagate up
-      setLocalTc((prev) => {
-        const updated = { ...prev, flowName: value };
-        // inform parent (onUpdate) about the change so parent state can keep in sync
-        try {
-          onUpdate(updated);
-        } catch (err) {
-          // swallow errors to keep non-breaking behavior
-          console.error('onUpdate error (flowName):', err);
-        }
-        return updated;
-      });
+      setLocalTc((prev) => ({ ...prev, flowName: value }));
+      onUpdate({ ...tc, flowName: value }); // ✅ call onUpdate explicitly here
     };
 
     window.addEventListener('flowNameChanged', handler);
     return () => window.removeEventListener('flowNameChanged', handler);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tc.testCaseId, onUpdate]);
+  }, [tc, onUpdate]);
 
   const handleEdit = (field, value) => {
-    onUpdate({ ...tc, [field]: value });
+    const updated = { ...localTc, [field]: value };
+    setLocalTc(updated);
+    onUpdate(updated); // ✅ call parent explicitly
   };
 
   const handleStepChange = (stepIndex, value) => {
-    const updatedSteps = [...(tc.steps || [])];
+    const updatedSteps = [...(localTc.steps || [])];
     updatedSteps[stepIndex] = value;
-    onUpdate({ ...tc, steps: updatedSteps });
+    const updated = { ...localTc, steps: updatedSteps };
+    setLocalTc(updated);
+    onUpdate(updated);
   };
 
   const addStep = () => {
-    const updatedSteps = [...(tc.steps || []), ''];
-    onUpdate({ ...tc, steps: updatedSteps });
+    const updatedSteps = [...(localTc.steps || []), ''];
+    const updated = { ...localTc, steps: updatedSteps };
+    setLocalTc(updated);
+    onUpdate(updated);
   };
 
   const deleteStep = (stepIndex) => {
-    const updatedSteps = (tc.steps || []).filter((_, i) => i !== stepIndex);
-    onUpdate({ ...tc, steps: updatedSteps });
+    const updatedSteps = (localTc.steps || []).filter(
+      (_, i) => i !== stepIndex
+    );
+    const updated = { ...localTc, steps: updatedSteps };
+    setLocalTc(updated);
+    onUpdate(updated);
   };
 
   const moveStepUp = (stepIndex) => {
     if (stepIndex === 0) return;
-    const updatedSteps = [...(tc.steps || [])];
+    const updatedSteps = [...(localTc.steps || [])];
     [updatedSteps[stepIndex - 1], updatedSteps[stepIndex]] = [
       updatedSteps[stepIndex],
       updatedSteps[stepIndex - 1],
     ];
-    onUpdate({ ...tc, steps: updatedSteps });
+    const updated = { ...localTc, steps: updatedSteps };
+    setLocalTc(updated);
+    onUpdate(updated);
   };
 
   const moveStepDown = (stepIndex) => {
-    if (stepIndex === (tc.steps?.length || 0) - 1) return;
-    const updatedSteps = [...(tc.steps || [])];
+    if (stepIndex === (localTc.steps?.length || 0) - 1) return;
+    const updatedSteps = [...(localTc.steps || [])];
     [updatedSteps[stepIndex], updatedSteps[stepIndex + 1]] = [
       updatedSteps[stepIndex + 1],
       updatedSteps[stepIndex],
     ];
-    onUpdate({ ...tc, steps: updatedSteps });
+    const updated = { ...localTc, steps: updatedSteps };
+    setLocalTc(updated);
+    onUpdate(updated);
   };
 
   const copyScript = () => {
@@ -112,11 +114,16 @@ export default function TestCaseCard({
     <div className="bg-white/70 backdrop-blur-md border border-gray-200 rounded-2xl p-5 shadow-sm hover:shadow-md transition-all duration-200">
       <div className="flex justify-between items-center">
         <div>
-          <h3 className="font-semibold text-gray-800">
-            <span className="text-blue-600 font-bold">{tc.testCaseId}</span>:{' '}
-            {tc.title}
+          <h3 className="font-semibold text-gray-800 flex items-center gap-2">
+            <span className="text-blue-600 font-bold">{index}.</span>{' '}
+            {localTc.title}
+            {localTc.isManual && (
+              <span className="text-xs bg-amber-100 text-amber-700 px-2 py-1 rounded-full border border-amber-200">
+                Manual
+              </span>
+            )}
           </h3>
-          {/* Small tag for flowName (non-intrusive) */}
+
           {localTc.flowName && (
             <div className="inline-block mt-2 text-xs bg-blue-100 text-blue-700 px-2 py-1 rounded-full">
               {localTc.flowName}
@@ -147,28 +154,28 @@ export default function TestCaseCard({
         <div className="mt-4 space-y-4 animate-fadeIn">
           <input
             type="text"
-            value={tc.title}
+            value={localTc.title}
             onChange={(e) => handleEdit('title', e.target.value)}
             placeholder="Test Case Title"
             className="w-full px-3 py-2 border border-gray-200 rounded-lg shadow-sm focus:ring-2 focus:ring-blue-500 focus:outline-none"
           />
 
-          {/* pass testCaseId to StepEditor so its flow input emits that id */}
           <StepEditor
             testCaseId={tc.testCaseId}
-            steps={tc.steps || []}
+            steps={localTc.steps || []}
             onStepChange={handleStepChange}
             addStep={addStep}
             deleteStep={deleteStep}
             moveUp={moveStepUp}
             moveDown={moveStepDown}
+            flowName={localTc.flowName} // ✅ added for persistence
           />
 
           <div>
             <p className="font-medium mb-1 text-gray-700">🎯 Expected Result</p>
             <input
               type="text"
-              value={tc.expected}
+              value={localTc.expected}
               onChange={(e) => handleEdit('expected', e.target.value)}
               placeholder="Describe the expected outcome..."
               className="w-full px-3 py-2 border border-gray-200 rounded-lg shadow-sm focus:ring-2 focus:ring-emerald-500 focus:outline-none"
@@ -177,13 +184,13 @@ export default function TestCaseCard({
 
           <div className="flex flex-wrap gap-3 mt-3">
             <button
-              onClick={() => saveTestCase(tc)}
+              onClick={() => saveTestCase(localTc)}
               className="px-5 py-2 rounded-lg font-medium text-white bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 shadow-md transition-all active:scale-95"
             >
               💾 Save
             </button>
             <button
-              onClick={() => generatePlaywrightScript(tc)}
+              onClick={() => generatePlaywrightScript(localTc)}
               disabled={scriptLoading === tc.testCaseId}
               className={`px-5 py-2 rounded-lg font-medium text-white shadow-md transition-all active:scale-95 ${
                 scriptLoading === tc.testCaseId

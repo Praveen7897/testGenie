@@ -6,6 +6,7 @@ export default function RequirementInput({
   loading,
   onGenerate,
   onDeleteAll,
+  onManualAdd, // ✅ new prop
 }) {
   return (
     <div className="sticky top-0 z-20 w-full bg-white/80 backdrop-blur-xl border-b border-gray-200 shadow-sm p-4 flex flex-col items-center">
@@ -18,8 +19,6 @@ export default function RequirementInput({
           className="w-full p-4 text-base bg-white border border-gray-200 rounded-xl shadow-inner focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent placeholder:text-gray-400 transition-all resize-none mb-4"
           rows={3}
         />
-
-        {/* Buttons */}
         <div className="flex justify-center space-x-4">
           {/* Generate Button */}
           <button
@@ -32,6 +31,19 @@ export default function RequirementInput({
             }`}
           >
             {loading ? 'Generating…' : '⚡ Generate AI Test Cases'}
+          </button>
+
+          {/* Manual Add Button (✅ disabled while loading) */}
+          <button
+            onClick={onManualAdd}
+            disabled={loading} // ✅ disable during AI generation
+            className={`px-6 py-2.5 rounded-xl font-medium shadow-md text-white transition-all duration-200 active:scale-[0.98] ${
+              loading
+                ? 'bg-gray-400 cursor-not-allowed'
+                : 'bg-gradient-to-r from-green-500 to-emerald-600 hover:from-green-600 hover:to-emerald-700 shadow-lg hover:shadow-xl'
+            }`}
+          >
+            ➕ Add Manual Test Case
           </button>
 
           {/* Delete All Button */}
