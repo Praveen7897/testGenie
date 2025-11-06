@@ -1,4 +1,5 @@
 'use client';
+
 import TestCaseCard from './TestCaseCard';
 import { motion, AnimatePresence } from 'framer-motion';
 
@@ -13,8 +14,10 @@ export default function TestCaseList({
   scriptLoading,
   generatedScripts,
   setGeneratedScripts,
+  page,
+  casesPerPage,
+  totalTestCases,
 }) {
-  // ✅ Defensive guard to ensure array safety
   const safeCases = Array.isArray(testCases) ? testCases : [];
 
   if (!safeCases.length) {
@@ -25,41 +28,45 @@ export default function TestCaseList({
     );
   }
 
-  const handleUpdate = (index, updatedTC) => {
+  const handleUpdate = (testCaseId, updatedTC) => {
     setTestCases((prev) => {
       if (!Array.isArray(prev)) return [];
-      const copy = [...prev];
-      copy[index] = updatedTC;
-      return copy;
+      return prev.map((tc) => (tc.testCaseId === testCaseId ? updatedTC : tc));
     });
   };
 
   return (
     <div className="mt-10 w-full max-w-3xl space-y-6 mx-auto">
       <AnimatePresence>
-        {safeCases.map((tc, index) => (
-          <motion.div
-            key={tc.testCaseId || index}
-            initial={{ opacity: 0, y: 15 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -15 }}
-            transition={{ duration: 0.25 }}
-          >
-            <TestCaseCard
-              index={index}
-              tc={tc}
-              editingIndex={editingIndex}
-              setEditingIndex={setEditingIndex}
-              saveTestCase={saveTestCase}
-              deleteSingleTestCase={deleteSingleTestCase}
-              generatePlaywrightScript={generatePlaywrightScript}
-              scriptLoading={scriptLoading}
-              generatedScripts={generatedScripts}
-              setGeneratedScripts={setGeneratedScripts}
-              onUpdate={(updatedTC) => handleUpdate(index, updatedTC)}
-            />
-          </motion.div>
-        ))}
+        {safeCases.map((tc, index) => {
+          // Descending numbering
+          const displayNumber =
+            totalTestCases - ((page - 1) * casesPerPage + index);
+
+          return (
+            <motion.div
+              key={tc.testCaseId || `${tc.title}-${index}`}
+              initial={{ opacity: 0, y: 15 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -15 }}
+              transition={{ duration: 0.25 }}
+            >
+              <TestCaseCard
+                index={displayNumber}
+                tc={tc}
+                editingIndex={editingIndex}
+                setEditingIndex={setEditingIndex}
+                saveTestCase={saveTestCase}
+                deleteSingleTestCase={deleteSingleTestCase}
+                generatePlaywrightScript={generatePlaywrightScript}
+                scriptLoading={scriptLoading}
+                generatedScripts={generatedScripts}
+                setGeneratedScripts={setGeneratedScripts}
+                onUpdate={(updatedTC) => handleUpdate(tc.testCaseId, updatedTC)}
+              />
+            </motion.div>
+          );
+        })}
       </AnimatePresence>
     </div>
   );

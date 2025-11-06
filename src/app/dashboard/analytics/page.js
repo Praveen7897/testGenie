@@ -137,29 +137,47 @@ export default function AnalyticsPage() {
                   <th className="p-3 text-left">User ID</th>
                   <th className="p-3 text-left">Total Cases</th>
                   <th className="p-3 text-left">AI Cases</th>
+                  <th className="p-3 text-left">Manual Cases</th>
+                  <th className="p-3 text-left">AI %</th>
+                  <th className="p-3 text-left">Manual %</th>
                   <th className="p-3 text-left">Last Updated</th>
                 </tr>
               </thead>
               <tbody>
-                {teamStats.map((member, i) => (
-                  <tr
-                    key={i}
-                    className="border-b border-gray-100 hover:bg-gray-50"
-                  >
-                    <td className="p-3 font-medium text-gray-800">
-                      {member._id || 'N/A'}
-                    </td>
-                    <td className="p-3">{member.totalCases || 0}</td>
-                    <td className="p-3 text-blue-600 font-semibold">
-                      {member.aiCases || 0}
-                    </td>
-                    <td className="p-3 text-gray-500 text-sm">
-                      {member.lastUpdated
-                        ? new Date(member.lastUpdated).toLocaleString()
-                        : 'N/A'}
-                    </td>
-                  </tr>
-                ))}
+                {teamStats.map((member, i) => {
+                  const total = member.totalCases || 0;
+                  const aiPercent =
+                    total > 0 ? Math.round((member.aiCases / total) * 100) : 0;
+                  const manualPercent =
+                    total > 0
+                      ? Math.round((member.manualCases / total) * 100)
+                      : 0;
+
+                  return (
+                    <tr
+                      key={i}
+                      className="border-b border-gray-100 hover:bg-gray-50"
+                    >
+                      <td className="p-3 font-medium text-gray-800">
+                        {member._id || 'N/A'}
+                      </td>
+                      <td className="p-3">{member.totalCases || 0}</td>
+                      <td className="p-3 text-blue-600 font-semibold">
+                        {member.aiCases || 0}
+                      </td>
+                      <td className="p-3 text-pink-600 font-semibold">
+                        {member.manualCases || 0}
+                      </td>
+                      <td className="p-3">{aiPercent}%</td>
+                      <td className="p-3">{manualPercent}%</td>
+                      <td className="p-3 text-gray-500 text-sm">
+                        {member.lastUpdated
+                          ? new Date(member.lastUpdated).toLocaleString()
+                          : 'N/A'}
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>

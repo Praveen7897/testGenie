@@ -1,6 +1,6 @@
 'use client';
 import { motion } from 'framer-motion';
-import { Users, Cpu } from 'lucide-react';
+import { Users } from 'lucide-react';
 
 export default function TeamStats({ data }) {
   if (!data || data.length === 0) {
@@ -32,17 +32,20 @@ export default function TeamStats({ data }) {
               <th className="py-3 px-4 font-medium">User</th>
               <th className="py-3 px-4 font-medium">Total Cases</th>
               <th className="py-3 px-4 font-medium">AI Cases</th>
+              <th className="py-3 px-4 font-medium">Manual Cases</th>
               <th className="py-3 px-4 font-medium">AI %</th>
+              <th className="py-3 px-4 font-medium">Manual %</th>
               <th className="py-3 px-4 font-medium">Last Updated</th>
             </tr>
           </thead>
 
           <tbody>
             {data.map((user, idx) => {
+              const total = user.totalCases || 0;
               const aiPercent =
-                user.totalCases > 0
-                  ? Math.round((user.aiCases / user.totalCases) * 100)
-                  : 0;
+                total > 0 ? Math.round((user.aiCases / total) * 100) : 0;
+              const manualPercent =
+                total > 0 ? Math.round((user.manualCases / total) * 100) : 0;
 
               return (
                 <motion.tr
@@ -68,6 +71,9 @@ export default function TeamStats({ data }) {
 
                   <td className="py-3 px-4 text-gray-700">{user.totalCases}</td>
                   <td className="py-3 px-4 text-gray-700">{user.aiCases}</td>
+                  <td className="py-3 px-4 text-gray-700">
+                    {user.manualCases}
+                  </td>
 
                   <td className="py-3 px-4">
                     <div className="flex items-center gap-2">
@@ -93,6 +99,34 @@ export default function TeamStats({ data }) {
                         }`}
                       >
                         {aiPercent}%
+                      </span>
+                    </div>
+                  </td>
+
+                  <td className="py-3 px-4">
+                    <div className="flex items-center gap-2">
+                      <div className="relative w-24 h-2 bg-gray-200 rounded-full overflow-hidden">
+                        <div
+                          className={`absolute left-0 top-0 h-2 rounded-full ${
+                            manualPercent > 70
+                              ? 'bg-green-500'
+                              : manualPercent > 40
+                              ? 'bg-yellow-400'
+                              : 'bg-red-400'
+                          }`}
+                          style={{ width: `${manualPercent}%` }}
+                        ></div>
+                      </div>
+                      <span
+                        className={`text-xs font-medium ${
+                          manualPercent > 70
+                            ? 'text-green-600'
+                            : manualPercent > 40
+                            ? 'text-yellow-600'
+                            : 'text-red-500'
+                        }`}
+                      >
+                        {manualPercent}%
                       </span>
                     </div>
                   </td>
