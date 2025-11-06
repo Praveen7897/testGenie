@@ -2,11 +2,38 @@ import { NextResponse } from 'next/server';
 import dbConnect from '../../../lib/mongoose';
 import TestCase from '../../../models/testcase';
 import OpenAI from 'openai';
+import jwt from 'jsonwebtoken';
 
 const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
 
+// --- 🔒 Helper: verify JWT from cookie ---
+function verifyAuthToken(req) {
+  const cookieHeader = req.headers.get('cookie');
+  if (!cookieHeader) return null;
+
+  const match = cookieHeader.match(/token=([^;]+)/);
+  if (!match) return null;
+
+  try {
+    const decoded = jwt.verify(match[1], process.env.JWT_SECRET);
+    return decoded; // contains userId and email
+  } catch (err) {
+    console.error('Invalid or expired token:', err);
+    return null;
+  }
+}
+
 export async function POST(req) {
   try {
+    // --- Verify user authentication ---
+    const decoded = verifyAuthToken(req);
+    if (!decoded || !decoded.userId) {
+      return NextResponse.json(
+        { success: false, error: 'Unauthorized or missing token' },
+        { status: 401 }
+      );
+    }
+
     const { testCase } = await req.json();
     if (!testCase) {
       return NextResponse.json(
@@ -20,7 +47,7 @@ export async function POST(req) {
     let script = '';
 
     if (process.env.USE_OPENAI === 'false') {
-      // Mock fallback
+      // 🧪 Mock fallback if OpenAI is off
       script = `
 import { test, expect } from '@playwright/test';
 
@@ -32,6 +59,7 @@ test('${testCase.title}', async ({ page }) => {
 });
       `;
     } else {
+      // 🧠 Use OpenAI for Playwright script generation
       const response = await openai.chat.completions.create({
         model: 'gpt-4o-mini',
         messages: [
@@ -54,9 +82,12 @@ Use Playwright JavaScript syntax only. No explanation.`,
       script = response.choices[0].message.content;
     }
 
-    // Update only script in the DB
+    // --- 🧩 Update only the script field in DB ---
     const updated = await TestCase.findOneAndUpdate(
-      { 'testCases.testCaseId': testCase.testCaseId },
+      {
+        userId: decoded.userId, // ✅ fixed field
+        'testCases.testCaseId': testCase.testCaseId,
+      },
       { $set: { 'testCases.$.script': script } },
       { new: true }
     );

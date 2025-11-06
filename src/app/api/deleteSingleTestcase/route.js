@@ -1,17 +1,38 @@
 import dbConnect from '../../../lib/mongoose';
 import TestCase from '../../../models/testcase';
 import { NextResponse } from 'next/server';
+import jwt from 'jsonwebtoken';
 
 export async function DELETE(req) {
   await dbConnect();
   try {
     const { searchParams } = new URL(req.url);
     const testCaseId = searchParams.get('testCaseId');
-    const userId = searchParams.get('userId');
 
-    if (!testCaseId || !userId) {
+    // ✅ Verify JWT token from cookies
+    const token = req.cookies.get('token')?.value;
+    if (!token) {
       return NextResponse.json(
-        { success: false, error: 'Missing data' },
+        { success: false, error: 'Unauthorized: Missing token' },
+        { status: 401 }
+      );
+    }
+
+    let decoded;
+    try {
+      decoded = jwt.verify(token, process.env.JWT_SECRET);
+    } catch (err) {
+      return NextResponse.json(
+        { success: false, error: 'Unauthorized: Invalid token' },
+        { status: 401 }
+      );
+    }
+
+    const userId = decoded.userId; // ✅ Extracted from JWT
+
+    if (!testCaseId) {
+      return NextResponse.json(
+        { success: false, error: 'Missing testCaseId' },
         { status: 400 }
       );
     }
@@ -49,7 +70,7 @@ export async function DELETE(req) {
       deletedCount: result.modifiedCount,
     });
   } catch (err) {
-    console.error(err);
+    console.error('deleteSingleTestcase error:', err);
     return NextResponse.json(
       { success: false, error: 'Failed to delete test case' },
       { status: 500 }
