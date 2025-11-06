@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
-import { BarChart2, Layers, ListChecks, Cpu, Users } from 'lucide-react';
+import { BarChart2, Layers, ListChecks, Cpu } from 'lucide-react';
 import FlowsChart from './components/FlowsChart';
 import TeamStats from './components/TeamStats';
 
@@ -9,30 +9,61 @@ export default function AnalyticsPage() {
   const [overview, setOverview] = useState(null);
   const [flows, setFlows] = useState([]);
   const [teamStats, setTeamStats] = useState([]);
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     async function fetchAnalytics() {
       try {
+        // Fetch overview, flows, and team stats
         const [overviewRes, flowsRes, teamRes] = await Promise.all([
-          fetch('/api/analytics/overview'),
-          fetch('/api/analytics/flows'),
-          fetch('/api/analytics/team'),
+          fetch('/api/analytics/overview', { credentials: 'include' }),
+          fetch('/api/analytics/flows', { credentials: 'include' }),
+          fetch('/api/analytics/team', { credentials: 'include' }),
         ]);
 
         const overviewData = await overviewRes.json();
         const flowsData = await flowsRes.json();
         const teamData = await teamRes.json();
 
+        const teamStatsArray = teamData?.teamStats || [];
+
+        // Fetch emails for all team members
+        const userIds = teamStatsArray.map((member) => member._id);
+        const emailsRes = await fetch('/api/users/getEmails', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ userIds }),
+          credentials: 'include',
+        });
+
+        const emailsMap = await emailsRes.json(); // { userId: email, ... }
+
+        // Attach emails to team stats
+        const teamWithEmails = teamStatsArray.map((member) => ({
+          ...member,
+          displayEmail: emailsMap[member._id] || 'N/A',
+        }));
+
         setOverview(overviewData);
         setFlows(flowsData);
-        setTeamStats(teamData);
+        setTeamStats(teamWithEmails);
       } catch (err) {
         console.error('Error fetching analytics:', err);
+      } finally {
+        setLoading(false);
       }
     }
 
     fetchAnalytics();
   }, []);
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center h-96 text-gray-400">
+        Loading analytics...
+      </div>
+    );
+  }
 
   const stats = [
     {
@@ -69,14 +100,12 @@ export default function AnalyticsPage() {
 
   return (
     <div className="min-h-screen bg-gray-50 p-8">
-      {/* Header */}
       <motion.h1
         className="text-3xl font-bold text-gray-800 mb-8 flex items-center gap-2"
         initial={{ opacity: 0, y: -10 }}
         animate={{ opacity: 1, y: 0 }}
       >
-        <BarChart2 className="w-8 h-8 text-indigo-600" />
-        Analytics Dashboard
+        <BarChart2 className="w-8 h-8 text-indigo-600" /> Analytics Dashboard
       </motion.h1>
 
       {/* Summary Cards */}
@@ -99,7 +128,7 @@ export default function AnalyticsPage() {
         ))}
       </motion.div>
 
-      {/* Flow Chart Section */}
+      {/* Flow Chart */}
       <motion.div
         className="mt-12 bg-white rounded-2xl p-8 shadow-sm"
         initial={{ opacity: 0 }}
@@ -107,85 +136,23 @@ export default function AnalyticsPage() {
         transition={{ delay: 0.2 }}
       >
         <h2 className="text-xl font-semibold text-gray-800 mb-4 flex items-center gap-2">
-          <Layers className="w-5 h-5 text-purple-500" />
-          Flow Distribution
+          <Layers className="w-5 h-5 text-purple-500" /> Flow Distribution
         </h2>
-        {flows && flows.length > 0 ? (
+        {flows.length ? (
           <FlowsChart data={flows} />
         ) : (
           <p className="text-gray-500 text-sm">No flow data available.</p>
         )}
       </motion.div>
 
-      {/* Team Performance Section */}
+      {/* Team Stats */}
       <motion.div
-        className="mt-12 bg-white rounded-2xl p-8 shadow-sm"
+        className="mt-12"
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         transition={{ delay: 0.3 }}
       >
-        <h2 className="text-xl font-semibold text-gray-800 mb-4 flex items-center gap-2">
-          <Users className="w-5 h-5 text-indigo-500" />
-          Team Performance
-        </h2>
-
-        {teamStats && teamStats.length > 0 ? (
-          <div className="overflow-x-auto">
-            <table className="min-w-full border-collapse">
-              <thead>
-                <tr className="bg-gray-100 text-gray-700 text-sm">
-                  <th className="p-3 text-left">User ID</th>
-                  <th className="p-3 text-left">Total Cases</th>
-                  <th className="p-3 text-left">AI Cases</th>
-                  <th className="p-3 text-left">Manual Cases</th>
-                  <th className="p-3 text-left">AI %</th>
-                  <th className="p-3 text-left">Manual %</th>
-                  <th className="p-3 text-left">Last Updated</th>
-                </tr>
-              </thead>
-              <tbody>
-                {teamStats.map((member, i) => {
-                  const total = member.totalCases || 0;
-                  const aiPercent =
-                    total > 0 ? Math.round((member.aiCases / total) * 100) : 0;
-                  const manualPercent =
-                    total > 0
-                      ? Math.round((member.manualCases / total) * 100)
-                      : 0;
-
-                  return (
-                    <tr
-                      key={i}
-                      className="border-b border-gray-100 hover:bg-gray-50"
-                    >
-                      <td className="p-3 font-medium text-gray-800">
-                        {member._id || 'N/A'}
-                      </td>
-                      <td className="p-3">{member.totalCases || 0}</td>
-                      <td className="p-3 text-blue-600 font-semibold">
-                        {member.aiCases || 0}
-                      </td>
-                      <td className="p-3 text-pink-600 font-semibold">
-                        {member.manualCases || 0}
-                      </td>
-                      <td className="p-3">{aiPercent}%</td>
-                      <td className="p-3">{manualPercent}%</td>
-                      <td className="p-3 text-gray-500 text-sm">
-                        {member.lastUpdated
-                          ? new Date(member.lastUpdated).toLocaleString()
-                          : 'N/A'}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        ) : (
-          <p className="text-gray-500 text-sm">
-            No team performance data available.
-          </p>
-        )}
+        <TeamStats data={teamStats} />
       </motion.div>
     </div>
   );

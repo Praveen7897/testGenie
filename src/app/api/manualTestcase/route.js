@@ -1,14 +1,31 @@
-// /src/app/api/manualTestcase/route.js
-import { NextResponse } from 'next/server';
 import dbConnect from '../../../lib/mongoose';
 import TestCase from '../../../models/testcase';
+import { NextResponse } from 'next/server';
+import jwt from 'jsonwebtoken';
 
-// helper to generate TC-### ids (same as generate route)
+// --- 🔒 Verify JWT from cookies ---
+function verifyAuthToken(req) {
+  const cookieHeader = req.headers.get('cookie');
+  if (!cookieHeader) return null;
+
+  const match = cookieHeader.match(/token=([^;]+)/);
+  if (!match) return null;
+
+  try {
+    const decoded = jwt.verify(match[1], process.env.JWT_SECRET);
+    return decoded;
+  } catch (err) {
+    console.error('Invalid or expired token:', err);
+    return null;
+  }
+}
+
+// --- Helper: generate TC-### ids ---
 function createIncrementalId(index) {
   return `TC-${String(index + 1).padStart(3, '0')}`;
 }
 
-// flow detection (copy of your generator's logic, tuned for small text)
+// --- Helper: extract flow name from requirement/title/expected ---
 function extractFlowName(requirement = '', title = '', expected = '') {
   const text = `${requirement || ''} ${title || ''} ${
     expected || ''
@@ -39,6 +56,7 @@ function extractFlowName(requirement = '', title = '', expected = '') {
     'purchase',
     'order',
   ];
+
   for (const kw of keywords) {
     if (text.includes(kw)) {
       const name = kw
@@ -49,7 +67,6 @@ function extractFlowName(requirement = '', title = '', expected = '') {
     }
   }
 
-  // fallback: take first two meaningful words from title/requirement
   const words = (requirement || title || expected)
     .replace(/[^a-zA-Z0-9\s]/g, ' ')
     .split(/\s+/)
@@ -62,19 +79,31 @@ function extractFlowName(requirement = '', title = '', expected = '') {
   } Flow`;
 }
 
+// --- 📦 Main POST handler ---
 export async function POST(req) {
   await dbConnect();
-  try {
-    const { userId, requirement = '', testCase } = await req.json();
 
-    if (!userId || !testCase || !testCase.title) {
+  try {
+    // ✅ Verify JWT authentication
+    const decoded = verifyAuthToken(req);
+    if (!decoded || !decoded.userId) {
       return NextResponse.json(
-        { success: false, error: 'userId and testCase.title are required' },
+        { success: false, error: 'Unauthorized or missing token' },
+        { status: 401 }
+      );
+    }
+
+    const { requirement = '', testCase } = await req.json();
+
+    if (!testCase || !testCase.title) {
+      return NextResponse.json(
+        { success: false, error: 'testCase.title is required' },
         { status: 400 }
       );
     }
 
-    // Get count of existing testcases for this user to create a consistent incremental id
+    const userId = decoded.userId; // ✅ fixed field name
+
     const previousDocs = await TestCase.find({ userId });
     const totalPreviousCases = previousDocs.reduce(
       (sum, doc) =>
@@ -82,9 +111,8 @@ export async function POST(req) {
       0
     );
 
-    // Build the test case to insert
     const tcToInsert = {
-      testCaseId: createIncrementalId(totalPreviousCases), // single test case at the next index
+      testCaseId: createIncrementalId(totalPreviousCases),
       title: testCase.title,
       objective: testCase.objective || '',
       preconditions: Array.isArray(testCase.preconditions)
@@ -100,20 +128,18 @@ export async function POST(req) {
         : [],
       expected: testCase.expected || '',
       script: testCase.script || '',
-      flowName: '', // will be set below
+      flowName: '',
       createdAt: new Date(),
       updatedAt: new Date(),
       source: 'manual',
     };
 
-    // Detect flowName using requirement/title/expected
     tcToInsert.flowName = extractFlowName(
       requirement,
       tcToInsert.title,
       tcToInsert.expected
     );
 
-    // Duplicate check (title or expected) for this user
     const dup = await TestCase.findOne({
       userId,
       $or: [
@@ -129,24 +155,12 @@ export async function POST(req) {
       );
     }
 
-    // Append to an existing doc matching userId + requirement, or create a new doc
     let doc = await TestCase.findOne({ userId, requirement });
     if (doc) {
-      // if multiple testcases are added concurrently, ensure unique id by recalculating
-      const currentCount =
-        doc.testCases.length +
-        previousDocs.reduce(
-          (s, d) =>
-            s +
-            (d._id.equals(doc._id)
-              ? 0
-              : Array.isArray(d.testCases)
-              ? d.testCases.length
-              : 0),
-          0
-        );
-      // recompute id if necessary (safe-guard)
-      tcToInsert.testCaseId = createIncrementalId(totalPreviousCases);
+      const currentCount = doc.testCases.length;
+      tcToInsert.testCaseId = createIncrementalId(
+        totalPreviousCases + currentCount
+      );
       doc.testCases.push(tcToInsert);
       await doc.save();
     } else {
@@ -157,7 +171,6 @@ export async function POST(req) {
       });
     }
 
-    // Return the inserted testcase (last in the doc)
     return NextResponse.json({ success: true, testCase: tcToInsert });
   } catch (err) {
     console.error('manualTestcase error:', err);

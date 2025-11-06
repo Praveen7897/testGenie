@@ -1,5 +1,6 @@
 import dbConnect from '../../../../lib/mongoose';
 import User from '../../../../models/User';
+import { createToken, setSessionCookie } from '../../../../lib/auth';
 
 export async function POST(req) {
   try {
@@ -24,7 +25,9 @@ export async function POST(req) {
       );
     }
 
-    const user = await User.create({ email, password }); // ✅ save in MongoDB
+    const user = await User.create({ email, password });
+    const token = createToken(user);
+    setSessionCookie(token);
 
     return new Response(JSON.stringify({ success: true, userId: user._id }), {
       status: 201,

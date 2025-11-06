@@ -2,6 +2,8 @@ import { NextResponse } from 'next/server';
 import dbConnect from '../../../lib/mongoose';
 import TestCase from '../../../models/testcase';
 import OpenAI from 'openai';
+import jwt from 'jsonwebtoken';
+import { cookies } from 'next/headers'; // ✅ to access cookie
 
 const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
 
@@ -123,16 +125,38 @@ export async function POST(req) {
   await dbConnect();
 
   try {
-    const { requirement, userId } = await req.json();
+    // ✅ Extract JWT from cookies instead of body
+    const cookieStore = cookies();
+    const token = cookieStore.get('token')?.value;
 
-    if (!requirement || !userId) {
+    if (!token) {
       return NextResponse.json(
-        { success: false, error: 'Missing requirement or userId' },
+        { success: false, error: 'Unauthorized: No token provided' },
+        { status: 401 }
+      );
+    }
+
+    let decoded;
+    try {
+      decoded = jwt.verify(token, process.env.JWT_SECRET);
+    } catch (err) {
+      return NextResponse.json(
+        { success: false, error: 'Invalid or expired token' },
+        { status: 401 }
+      );
+    }
+
+    const userId = decoded.userId; // ✅ from token payload
+    const { requirement } = await req.json();
+
+    if (!requirement) {
+      return NextResponse.json(
+        { success: false, error: 'Missing requirement' },
         { status: 400 }
       );
     }
 
-    // Count previous testcases across all docs for that user to create incremental IDs
+    // Count previous testcases for incremental IDs
     const previousDocs = await TestCase.find({ userId });
     const totalPreviousCases = previousDocs.reduce(
       (sum, doc) =>
@@ -143,8 +167,8 @@ export async function POST(req) {
     const flowName = extractFlowName(requirement);
     let candidateTestCases = [];
 
+    // Mock mode if OpenAI disabled
     if (process.env.USE_OPENAI === 'false') {
-      // Mock Data
       candidateTestCases = [
         createISTQBMockCase(
           totalPreviousCases + 0,
@@ -175,13 +199,9 @@ export async function POST(req) {
           ],
           'System displays "Invalid credentials".'
         ),
-      ];
-      candidateTestCases = candidateTestCases.map((tc) => ({
-        ...tc,
-        flowName,
-      }));
+      ].map((tc) => ({ ...tc, flowName }));
     } else {
-      // OpenAI generation with retry handling
+      // OpenAI case generation with retry
       const prompt = `
 You are a senior ISTQB-certified QA engineer. 
 Generate 3 to 5 professional test cases for the following requirement:
@@ -245,7 +265,7 @@ Output in plain text, well formatted.
         tc.testCaseId = createIncrementalId(totalPreviousCases + idx);
     });
 
-    // --- DUPLICATE CHECK: for each candidate test case, check whether a testcase with same title or expected exists for this user
+    // Remove duplicates
     const nonDuplicateTestCases = [];
     for (const tc of candidateTestCases) {
       const dup = await TestCase.findOne({
@@ -256,9 +276,7 @@ Output in plain text, well formatted.
         ],
       });
 
-      if (!dup) {
-        nonDuplicateTestCases.push(tc);
-      }
+      if (!dup) nonDuplicateTestCases.push(tc);
     }
 
     if (nonDuplicateTestCases.length === 0) {
@@ -269,7 +287,7 @@ Output in plain text, well formatted.
       });
     }
 
-    // Append new testcases in a single TestCase document per requirement: if a doc with same userId+requirement exists, append; else create new doc
+    // Append or create new doc
     let targetDoc = await TestCase.findOne({ userId, requirement });
     if (targetDoc) {
       targetDoc.testCases = targetDoc.testCases.concat(nonDuplicateTestCases);
