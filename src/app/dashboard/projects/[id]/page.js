@@ -1,0 +1,292 @@
+'use client';
+import { useState, useEffect } from 'react';
+import { useParams, useRouter } from 'next/navigation';
+import { fetchWithAuth } from '@/lib/api';
+import { motion, AnimatePresence } from 'framer-motion';
+
+export default function ProjectDetail() {
+  const { id } = useParams();
+  const router = useRouter();
+
+  const [project, setProject] = useState(null);
+  const [memberEmail, setMemberEmail] = useState('');
+  const [allUsers, setAllUsers] = useState([]);
+  const [currentUser, setCurrentUser] = useState(null);
+  const [loading, setLoading] = useState(true);
+
+  // Editing states
+  const [isEditing, setIsEditing] = useState(false);
+  const [editData, setEditData] = useState({ name: '', description: '' });
+
+  useEffect(() => {
+    loadCurrentUser();
+    loadProject();
+  }, []);
+
+  useEffect(() => {
+    if (project) {
+      setEditData({
+        name: project.name,
+        description: project.description || '',
+      });
+    }
+  }, [project]);
+
+  async function loadCurrentUser() {
+    try {
+      const data = await fetchWithAuth('/api/me');
+      setCurrentUser(data.user);
+    } catch (err) {
+      console.error('❌ Failed to load current user:', err);
+    }
+  }
+
+  async function loadProject() {
+    setLoading(true);
+    try {
+      const data = await fetchWithAuth(`/api/projects/${id}`);
+      setProject(data);
+    } catch (err) {
+      console.error('❌ Failed to load project:', err);
+      setProject(null);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function loadUsers() {
+    if (!project || !currentUser) return;
+
+    try {
+      const data = await fetchWithAuth('/api/users/getEmails', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ userIds: [] }),
+      });
+
+      const existingMemberEmails = project.members?.map((m) => m.email) || [];
+      const filteredUsers = Object.values(data).filter(
+        (email) =>
+          email !== currentUser.email && !existingMemberEmails.includes(email)
+      );
+      setAllUsers(filteredUsers);
+    } catch (err) {
+      console.error('❌ Failed to load users:', err);
+    }
+  }
+
+  useEffect(() => {
+    loadUsers();
+  }, [project, currentUser]);
+
+  async function handleAddMember() {
+    if (!memberEmail) return alert('Please select a user');
+    try {
+      await fetchWithAuth('/api/projects/addMember', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ projectId: id, memberEmail }),
+      });
+      setMemberEmail('');
+      loadProject();
+    } catch (err) {
+      console.error('❌ Failed to add member:', err);
+    }
+  }
+
+  async function handleRemoveMember(email) {
+    if (!confirm(`Remove ${email} from project?`)) return;
+    try {
+      await fetchWithAuth('/api/projects/removeMember', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ projectId: id, memberEmail: email }),
+      });
+      loadProject();
+    } catch (err) {
+      console.error('❌ Failed to remove member:', err);
+    }
+  }
+
+  async function handleDelete() {
+    if (!confirm('Delete this project?')) return;
+    await fetchWithAuth(`/api/projects/${id}`, { method: 'DELETE' });
+    router.push('/dashboard/projects');
+  }
+
+  async function handleSaveEdit() {
+    try {
+      await fetchWithAuth(`/api/projects/${id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(editData),
+      });
+      setIsEditing(false);
+      loadProject();
+    } catch (err) {
+      console.error('❌ Failed to save edits:', err);
+    }
+  }
+
+  if (loading)
+    return (
+      <div className="p-6 text-center text-gray-400 animate-pulse">
+        Loading project...
+      </div>
+    );
+
+  if (!project || !currentUser)
+    return (
+      <div className="p-6 text-center text-red-500">
+        Project not found or you don't have access.
+      </div>
+    );
+
+  const isOwner =
+    project?.ownerId &&
+    currentUser?.userId &&
+    project.ownerId.toString() === currentUser.userId.toString();
+
+  return (
+    <div className="p-6 max-w-4xl mx-auto space-y-8">
+      {/* Back Button */}
+      <button
+        onClick={() => router.push('/dashboard/projects')}
+        className="text-blue-600 hover:text-blue-800 flex items-center gap-1 font-medium"
+      >
+        ← Back to Projects
+      </button>
+
+      {/* Project Header */}
+      <div className="flex justify-between items-center">
+        {isEditing ? (
+          <div className="flex flex-col gap-2 w-full">
+            <input
+              className="border rounded-xl p-2"
+              value={editData.name}
+              onChange={(e) =>
+                setEditData({ ...editData, name: e.target.value })
+              }
+            />
+            <textarea
+              className="border rounded-xl p-2"
+              value={editData.description}
+              onChange={(e) =>
+                setEditData({ ...editData, description: e.target.value })
+              }
+            />
+            <div className="flex gap-2 mt-2">
+              <button
+                className="bg-blue-600 text-white px-4 py-2 rounded-xl"
+                onClick={handleSaveEdit}
+              >
+                Save
+              </button>
+              <button
+                className="px-4 py-2 rounded-xl border"
+                onClick={() => setIsEditing(false)}
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        ) : (
+          <>
+            <h1 className="text-3xl font-bold text-gray-900">{project.name}</h1>
+            {isOwner && (
+              <div className="flex gap-2">
+                <button
+                  className="bg-yellow-100 text-yellow-700 px-4 py-2 rounded-xl hover:bg-yellow-200"
+                  onClick={() => setIsEditing(true)}
+                >
+                  ✏️ Edit
+                </button>
+                <button
+                  onClick={handleDelete}
+                  className="bg-red-100 text-red-700 px-4 py-2 rounded-xl hover:bg-red-200 transition"
+                >
+                  🗑️ Delete
+                </button>
+              </div>
+            )}
+          </>
+        )}
+      </div>
+
+      {/* Description */}
+      {!isEditing && (
+        <motion.p
+          key={project._id + '-desc'}
+          className="text-gray-600 rounded-xl bg-gray-50 p-4 shadow-sm"
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+        >
+          {project.description || 'No description provided.'}
+        </motion.p>
+      )}
+
+      {/* Members Section */}
+      <div className="bg-white border border-gray-100 rounded-2xl shadow-sm p-6 space-y-4">
+        <h2 className="text-xl font-semibold text-gray-800">Members</h2>
+
+        <ul className="space-y-2">
+          <AnimatePresence>
+            {project.members?.map((m) => (
+              <motion.li
+                key={m._id}
+                className="flex justify-between items-center bg-gray-50 rounded-xl p-3 shadow-sm hover:shadow-md transition"
+                whileHover={{ scale: 1.02 }}
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, x: -20 }}
+              >
+                <span className="text-gray-700">{m.email}</span>
+                {isOwner && m.email !== currentUser.email && (
+                  <button
+                    onClick={() => handleRemoveMember(m.email)}
+                    className="text-red-600 hover:text-red-800 font-medium"
+                  >
+                    Remove
+                  </button>
+                )}
+              </motion.li>
+            ))}
+          </AnimatePresence>
+        </ul>
+
+        {/* Add Member Dropdown */}
+        {isOwner && (
+          <motion.div
+            className="flex gap-3 mt-4"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+          >
+            <select
+              className="flex-1 border rounded-xl p-3 focus:outline-none focus:ring-2 focus:ring-blue-500"
+              value={memberEmail}
+              onChange={(e) => setMemberEmail(e.target.value)}
+            >
+              <option value="">
+                {allUsers.length > 0
+                  ? 'Select user to add'
+                  : 'No users available'}
+              </option>
+              {allUsers.map((email) => (
+                <option key={email} value={email}>
+                  {email}
+                </option>
+              ))}
+            </select>
+            <button
+              onClick={handleAddMember}
+              disabled={allUsers.length === 0}
+              className="bg-blue-600 text-white px-5 py-2 rounded-xl hover:bg-blue-700 transition"
+            >
+              Add
+            </button>
+          </motion.div>
+        )}
+      </div>
+    </div>
+  );
+}

@@ -1,12 +1,23 @@
 // src/lib/api.js
 
 // ✅ Utility to handle fetch with credentials
-async function fetchWithAuth(url, options = {}) {
-  const res = await fetch(url, {
-    ...options,
-    credentials: 'include', // send cookies (JWT)
-  });
-  return res.json();
+export async function fetchWithAuth(url, options = {}) {
+  try {
+    const res = await fetch(url, {
+      ...options,
+      credentials: 'include', // send cookies (JWT)
+    });
+
+    if (!res.ok) {
+      console.error(`❌ API Error: ${res.status} ${res.statusText} for ${url}`);
+      throw new Error(`Request failed with status ${res.status}`);
+    }
+
+    return res.json();
+  } catch (err) {
+    console.error('❌ fetchWithAuth failed:', err);
+    throw err;
+  }
 }
 
 // ✅ Fetch all test cases (no userId manually needed)
@@ -91,5 +102,34 @@ export async function createManualTestCase(requirement, testCase) {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ requirement, testCase }),
+  });
+}
+
+// ✅ Project APIs
+export async function fetchProjects() {
+  return fetchWithAuth('/api/projects');
+}
+
+export async function createProject(name, description) {
+  return fetchWithAuth('/api/projects', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name, description }),
+  });
+}
+
+export async function addProjectMember(projectId, memberEmail) {
+  return fetchWithAuth('/api/projects/addMember', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ projectId, memberEmail }),
+  });
+}
+
+export async function removeProjectMember(projectId, memberEmail) {
+  return fetchWithAuth('/api/projects/removeMember', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ projectId, memberEmail }),
   });
 }

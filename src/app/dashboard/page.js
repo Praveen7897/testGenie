@@ -16,20 +16,34 @@ export default function Dashboard() {
   const [generatedScripts, setGeneratedScripts] = useState({});
   const [editingIndex, setEditingIndex] = useState(null);
   const [manualOpen, setManualOpen] = useState(false);
-  const { testCases, setTestCases, page, setPage, casesPerPage, userId } =
-    useDashboard();
+  const {
+    projects,
+    currentProject,
+    setCurrentProject,
+    testCases,
+    setTestCases,
+    page,
+    setPage,
+    casesPerPage,
+    userId,
+  } = useDashboard();
 
+  // redirect if not logged in
   useEffect(() => {
-    const storedEmail = localStorage.getItem('userEmail');
-    if (!storedEmail) router.push('/');
-  }, [router]);
+    if (!userId) router.push('/');
+  }, [router, userId]);
 
+  // Generate AI test cases
   const generateAITestCases = async () => {
     if (!input) return alert('Please enter a requirement');
-    if (!userId) return alert('User not authenticated');
+    if (!currentProject && !userId)
+      return alert('Project or user not selected');
     setLoading(true);
     try {
-      const data = await api.generateTestCases(input, userId);
+      const data = await api.generateTestCases(
+        input,
+        currentProject?._id || userId
+      );
       if (Array.isArray(data?.testCases)) {
         const mappedCases = data.testCases.map((tc) => ({
           ...tc,
@@ -49,10 +63,12 @@ export default function Dashboard() {
     }
   };
 
+  // Delete all test cases
   const deleteAllTestCases = async () => {
+    if (!currentProject && !userId) return;
     if (!confirm('Are you sure you want to delete all test cases?')) return;
     try {
-      await api.deleteAllTestCases(userId);
+      await api.deleteAllTestCases(currentProject?._id || userId);
       setTestCases([]);
       setPage(1);
     } catch (err) {
@@ -60,15 +76,14 @@ export default function Dashboard() {
     }
   };
 
-  const saveTestCase = async (tc) => {
-    const res = await api.updateTestCase(tc);
-    alert(res.success ? '✅ Test case saved!' : '❌ Failed to save test case');
-  };
-
+  // Delete single test case
   const deleteSingleTestCase = async (id) => {
     if (!confirm('Are you sure you want to delete this test case?')) return;
     try {
-      const res = await api.deleteSingleTestCase(id, userId);
+      const res = await api.deleteSingleTestCase(
+        id,
+        currentProject?._id || userId
+      );
       if (res.success) {
         setTestCases((prev) => prev.filter((t) => t.testCaseId !== id));
         alert('🗑 Test case deleted');
@@ -78,6 +93,13 @@ export default function Dashboard() {
     }
   };
 
+  // Update test case
+  const saveTestCase = async (tc) => {
+    const res = await api.updateTestCase(tc, currentProject?._id || userId);
+    alert(res.success ? '✅ Test case saved!' : '❌ Failed to save test case');
+  };
+
+  // Generate Playwright script
   const generatePlaywrightScript = async (tc) => {
     setScriptLoading(tc.testCaseId);
     try {
@@ -98,6 +120,7 @@ export default function Dashboard() {
     }
   };
 
+  // Manual test case saved
   const handleManualSaved = (savedCase) => {
     const enriched = {
       ...savedCase,
@@ -120,7 +143,26 @@ export default function Dashboard() {
   return (
     <div className="flex flex-col h-full relative">
       <div className="sticky top-0 z-20 bg-gray-50 border-b border-gray-200">
-        <div className="w-full max-w-3xl mx-auto py-4 px-4">
+        <div className="w-full max-w-3xl mx-auto py-4 px-4 space-y-2">
+          {/* Project Selector */}
+          {projects.length > 0 && (
+            <select
+              className="border rounded-lg p-2 w-full"
+              value={currentProject?._id || ''}
+              onChange={(e) => {
+                const selected = projects.find((p) => p._id === e.target.value);
+                setCurrentProject(selected);
+              }}
+            >
+              {projects.map((p) => (
+                <option key={p._id} value={p._id}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
+          )}
+
+          {/* Requirement input */}
           <RequirementInput
             input={input}
             setInput={setInput}
@@ -147,7 +189,7 @@ export default function Dashboard() {
             setGeneratedScripts={setGeneratedScripts}
             page={page}
             casesPerPage={casesPerPage}
-            totalTestCases={totalTestCases} // For correct descending numbering
+            totalTestCases={totalTestCases}
           />
         </div>
       </div>
@@ -161,11 +203,9 @@ export default function Dashboard() {
           >
             Prev
           </button>
-
           <span className="font-medium text-gray-700">
             Page {currentPage} of {totalPages}
           </span>
-
           <button
             onClick={() => setPage((p) => Math.min(p + 1, totalPages))}
             disabled={currentPage === totalPages}

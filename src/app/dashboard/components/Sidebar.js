@@ -2,13 +2,13 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { BarChart2, LayoutDashboard, Home } from 'lucide-react';
+import { BarChart2, LayoutDashboard, Folder, Home } from 'lucide-react';
 import { motion } from 'framer-motion';
 
 export default function Sidebar() {
   const pathname = usePathname();
 
-  const links = [
+  const sidebarLinks = [
     { name: 'Home', href: '/', icon: <Home className="w-5 h-5" /> },
     {
       name: 'Dashboard',
@@ -17,8 +17,13 @@ export default function Sidebar() {
     },
     {
       name: 'Analytics',
-      href: '/analytics',
+      href: '/dashboard/analytics',
       icon: <BarChart2 className="w-5 h-5" />,
+    },
+    {
+      name: 'Projects',
+      href: '/dashboard/projects',
+      icon: <Folder className="w-5 h-5" />,
     },
   ];
 
@@ -35,7 +40,7 @@ export default function Sidebar() {
         </h1>
 
         <ul className="space-y-4">
-          {links.map((link) => (
+          {sidebarLinks.map((link) => (
             <li key={link.href}>
               <Link
                 href={link.href}

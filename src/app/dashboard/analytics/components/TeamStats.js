@@ -30,12 +30,12 @@ export default function TeamStats({ data }) {
           <thead>
             <tr className="text-gray-600 text-left border-b border-gray-200">
               <th className="py-3 px-4 font-medium">User ID</th>
+              <th className="py-3 px-4 font-medium">Email</th>
               <th className="py-3 px-4 font-medium">Total Cases</th>
               <th className="py-3 px-4 font-medium">AI Cases</th>
               <th className="py-3 px-4 font-medium">Manual Cases</th>
               <th className="py-3 px-4 font-medium">AI %</th>
               <th className="py-3 px-4 font-medium">Manual %</th>
-              <th className="py-3 px-4 font-medium">Email</th>
             </tr>
           </thead>
 
@@ -56,6 +56,9 @@ export default function TeamStats({ data }) {
                   <td className="py-3 px-4 text-gray-800 font-medium">
                     {user._id}
                   </td>
+                  <td className="py-3 px-4 text-gray-700">
+                    {user.displayEmail}
+                  </td>
                   <td className="py-3 px-4 text-gray-700">{user.totalCases}</td>
                   <td className="py-3 px-4 text-gray-700">{user.aiCases}</td>
                   <td className="py-3 px-4 text-gray-700">
@@ -63,9 +66,6 @@ export default function TeamStats({ data }) {
                   </td>
                   <td className="py-3 px-4">{aiPercent}%</td>
                   <td className="py-3 px-4">{manualPercent}%</td>
-                  <td className="py-3 px-4 text-gray-700 font-medium">
-                    {user.displayEmail}
-                  </td>
                 </motion.tr>
               );
             })}

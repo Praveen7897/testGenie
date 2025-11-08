@@ -71,6 +71,7 @@ export default function DashboardLayout({ children }) {
             >
               Dashboard
             </Link>
+
             <Link
               href="/dashboard/analytics"
               className={`${
@@ -80,6 +81,18 @@ export default function DashboardLayout({ children }) {
               }`}
             >
               Analytics
+            </Link>
+
+            {/* ✅ New Projects Link */}
+            <Link
+              href="/dashboard/projects"
+              className={`${
+                pathname === '/dashboard/projects'
+                  ? 'text-indigo-600 font-semibold bg-indigo-50 px-3 py-2 rounded-lg'
+                  : 'text-gray-700 hover:text-indigo-600 hover:bg-gray-50 px-3 py-2 rounded-lg'
+              }`}
+            >
+              Projects
             </Link>
           </nav>
         </aside>
