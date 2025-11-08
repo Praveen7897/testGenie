@@ -1,5 +1,5 @@
 'use client';
-import { createContext, useContext, useState, useEffect } from 'react';
+import { createContext, useContext, useState, useEffect, useRef } from 'react';
 import * as api from '../../lib/api';
 
 const DashboardContext = createContext();
@@ -10,20 +10,36 @@ export function DashboardProvider({ children }) {
   const [casesPerPage] = useState(5);
   const [loading, setLoading] = useState(false);
   const [userId, setUserId] = useState(null);
+  const mounted = useRef(false);
 
   useEffect(() => {
-    const savedPage = Number(localStorage.getItem('dashboardPage'));
-    if (savedPage && !isNaN(savedPage)) setPage(savedPage);
+    const initUser = async () => {
+      const savedPage = Number(localStorage.getItem('dashboardPage'));
+      if (savedPage && !isNaN(savedPage)) setPage(savedPage);
 
-    const savedCases = localStorage.getItem('dashboardTestCases');
-    if (savedCases) setTestCases(JSON.parse(savedCases));
+      const savedCases = localStorage.getItem('dashboardTestCases');
+      if (savedCases) setTestCases(JSON.parse(savedCases));
 
-    const storedEmail = localStorage.getItem('userEmail');
-    if (storedEmail) setUserId(storedEmail);
+      let storedEmail = localStorage.getItem('userEmail');
+      if (!storedEmail) {
+        try {
+          const res = await api.verifySession();
+          if (res?.email) {
+            storedEmail = res.email;
+            localStorage.setItem('userEmail', res.email);
+          }
+        } catch {
+          console.warn('No valid cookie session');
+        }
+      }
+      if (storedEmail) setUserId(storedEmail);
+    };
+    initUser();
   }, []);
 
   useEffect(() => {
-    localStorage.setItem('dashboardPage', String(page));
+    if (mounted.current) localStorage.setItem('dashboardPage', String(page));
+    else mounted.current = true;
   }, [page]);
 
   useEffect(() => {
@@ -32,9 +48,13 @@ export function DashboardProvider({ children }) {
     else localStorage.removeItem('dashboardTestCases');
   }, [testCases]);
 
-  // Fetch test cases once when userId loads, only if not cached
   useEffect(() => {
-    if (!userId) return;
+    if (!userId) {
+      setTestCases([]);
+      localStorage.removeItem('dashboardTestCases');
+      return;
+    }
+
     if (testCases.length > 0) return;
 
     (async () => {
@@ -42,7 +62,7 @@ export function DashboardProvider({ children }) {
         setLoading(true);
         const data = await api.fetchTestCases(userId);
         const list = Array.isArray(data?.testCases)
-          ? data.testCases.sort((a, b) => b.testCaseId - a.testCaseId) // newest first
+          ? data.testCases.sort((a, b) => b.testCaseId - a.testCaseId)
           : [];
         setTestCases(list);
       } catch (err) {
@@ -61,6 +81,7 @@ export function DashboardProvider({ children }) {
     casesPerPage,
     loading,
     userId,
+    setUserId,
   };
 
   return (

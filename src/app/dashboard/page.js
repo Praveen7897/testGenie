@@ -16,6 +16,7 @@ export default function Dashboard() {
   const [generatedScripts, setGeneratedScripts] = useState({});
   const [editingIndex, setEditingIndex] = useState(null);
   const [manualOpen, setManualOpen] = useState(false);
+
   const {
     projects,
     currentProject,
@@ -28,22 +29,27 @@ export default function Dashboard() {
     userId,
   } = useDashboard();
 
-  // redirect if not logged in
+  // ✅ Backward-compatible user authentication check
   useEffect(() => {
-    if (!userId) router.push('/');
+    if (userId === undefined) return; // Wait until context loads
+    const storedEmail = localStorage.getItem('userEmail');
+    if (!userId && !storedEmail) {
+      router.push('/');
+    }
   }, [router, userId]);
 
-  // Generate AI test cases
+  // ✅ Safe ID resolver (project or user fallback)
+  const getTargetId = () => currentProject?._id || userId;
+
+  // ✅ Generate AI test cases
   const generateAITestCases = async () => {
     if (!input) return alert('Please enter a requirement');
-    if (!currentProject && !userId)
-      return alert('Project or user not selected');
+    const targetId = getTargetId();
+    if (!targetId) return alert('User not authenticated');
+
     setLoading(true);
     try {
-      const data = await api.generateTestCases(
-        input,
-        currentProject?._id || userId
-      );
+      const data = await api.generateTestCases(input, targetId);
       if (Array.isArray(data?.testCases)) {
         const mappedCases = data.testCases.map((tc) => ({
           ...tc,
@@ -63,12 +69,14 @@ export default function Dashboard() {
     }
   };
 
-  // Delete all test cases
+  // ✅ Delete all test cases
   const deleteAllTestCases = async () => {
-    if (!currentProject && !userId) return;
+    const targetId = getTargetId();
+    if (!targetId) return alert('User not authenticated');
     if (!confirm('Are you sure you want to delete all test cases?')) return;
+
     try {
-      await api.deleteAllTestCases(currentProject?._id || userId);
+      await api.deleteAllTestCases(targetId);
       setTestCases([]);
       setPage(1);
     } catch (err) {
@@ -76,14 +84,14 @@ export default function Dashboard() {
     }
   };
 
-  // Delete single test case
+  // ✅ Delete a single test case
   const deleteSingleTestCase = async (id) => {
+    const targetId = getTargetId();
+    if (!targetId) return alert('User not authenticated');
     if (!confirm('Are you sure you want to delete this test case?')) return;
+
     try {
-      const res = await api.deleteSingleTestCase(
-        id,
-        currentProject?._id || userId
-      );
+      const res = await api.deleteSingleTestCase(id, targetId);
       if (res.success) {
         setTestCases((prev) => prev.filter((t) => t.testCaseId !== id));
         alert('🗑 Test case deleted');
@@ -93,13 +101,16 @@ export default function Dashboard() {
     }
   };
 
-  // Update test case
+  // ✅ Save a test case
   const saveTestCase = async (tc) => {
-    const res = await api.updateTestCase(tc, currentProject?._id || userId);
+    const targetId = getTargetId();
+    if (!targetId) return alert('User not authenticated');
+
+    const res = await api.updateTestCase(tc, targetId);
     alert(res.success ? '✅ Test case saved!' : '❌ Failed to save test case');
   };
 
-  // Generate Playwright script
+  // ✅ Generate Playwright script
   const generatePlaywrightScript = async (tc) => {
     setScriptLoading(tc.testCaseId);
     try {
@@ -120,7 +131,7 @@ export default function Dashboard() {
     }
   };
 
-  // Manual test case saved
+  // ✅ Manual test case handling
   const handleManualSaved = (savedCase) => {
     const enriched = {
       ...savedCase,
@@ -130,6 +141,7 @@ export default function Dashboard() {
     setTestCases((prev) => [enriched, ...(Array.isArray(prev) ? prev : [])]);
   };
 
+  // ✅ Pagination handling
   const safeTestCases = Array.isArray(testCases) ? testCases : [];
   const totalTestCases = safeTestCases.length;
   const totalPages = Math.ceil(totalTestCases / casesPerPage);
@@ -142,18 +154,20 @@ export default function Dashboard() {
 
   return (
     <div className="flex flex-col h-full relative">
+      {/* Top Section */}
       <div className="sticky top-0 z-20 bg-gray-50 border-b border-gray-200">
         <div className="w-full max-w-3xl mx-auto py-4 px-4 space-y-2">
-          {/* Project Selector */}
-          {projects.length > 0 && (
+          {/* ✅ Project Selector (optional) */}
+          {Array.isArray(projects) && projects?.length > 0 && (
             <select
               className="border rounded-lg p-2 w-full"
               value={currentProject?._id || ''}
               onChange={(e) => {
                 const selected = projects.find((p) => p._id === e.target.value);
-                setCurrentProject(selected);
+                setCurrentProject(selected || null);
               }}
             >
+              <option value="">Select Project</option>
               {projects.map((p) => (
                 <option key={p._id} value={p._id}>
                   {p.name}
@@ -174,6 +188,7 @@ export default function Dashboard() {
         </div>
       </div>
 
+      {/* Test case list */}
       <div className="flex-1 overflow-y-auto pt-6 pb-24">
         <div className="w-full max-w-3xl mx-auto">
           <TestCaseList
@@ -194,6 +209,7 @@ export default function Dashboard() {
         </div>
       </div>
 
+      {/* Pagination Controls */}
       {totalPages > 1 && (
         <div className="fixed bottom-0 left-60 right-0 bg-white/80 backdrop-blur-sm border-t border-gray-200 py-3 flex justify-center items-center gap-4 z-30">
           <button
@@ -216,6 +232,7 @@ export default function Dashboard() {
         </div>
       )}
 
+      {/* Manual Modal */}
       {manualOpen && (
         <ManualTestCaseModal
           onClose={() => setManualOpen(false)}
