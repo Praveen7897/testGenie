@@ -16,10 +16,11 @@ export default function ProjectsPage() {
   async function loadProjects() {
     setLoading(true);
     try {
-      const data = await fetchProjects();
-      setProjects(data);
+      const res = await fetchProjects();
+      setProjects(res.projects || []); // ✅ Extract projects array
     } catch (err) {
       console.error('❌ Failed to load projects:', err);
+      setProjects([]);
     } finally {
       setLoading(false);
     }
@@ -31,7 +32,7 @@ export default function ProjectsPage() {
       await createProject(newProject.name, newProject.description);
       setShowModal(false);
       setNewProject({ name: '', description: '' });
-      loadProjects();
+      loadProjects(); // reload projects
     } catch (err) {
       console.error('❌ Failed to create project:', err);
     }
@@ -39,6 +40,7 @@ export default function ProjectsPage() {
 
   return (
     <div className="min-h-screen bg-gray-50 p-8">
+      {/* Header */}
       <motion.h1
         className="text-3xl font-bold text-gray-800 mb-8 flex items-center gap-2"
         initial={{ opacity: 0, y: -10 }}
@@ -75,7 +77,7 @@ export default function ProjectsPage() {
       {/* Project Grid */}
       {loading ? (
         <div className="text-center text-gray-400">Loading projects...</div>
-      ) : projects.length > 0 ? (
+      ) : Array.isArray(projects) && projects.length > 0 ? (
         <motion.div
           className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6"
           initial={{ opacity: 0 }}

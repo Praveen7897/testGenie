@@ -9,22 +9,45 @@ export default function AnalyticsPage() {
   const [overview, setOverview] = useState(null);
   const [flows, setFlows] = useState([]);
   const [teamStats, setTeamStats] = useState([]);
+  const [projects, setProjects] = useState([]);
+  const [selectedProject, setSelectedProject] = useState('');
   const [loading, setLoading] = useState(true);
 
+  // Fetch project list
+  useEffect(() => {
+    async function fetchProjects() {
+      try {
+        const res = await fetch('/api/projects/list', {
+          credentials: 'include',
+        });
+        const data = await res.json();
+        if (data.success) setProjects(data.projects);
+      } catch (err) {
+        console.error('Error fetching projects:', err);
+      }
+    }
+    fetchProjects();
+  }, []);
+
+  // Fetch analytics whenever selectedProject changes
   useEffect(() => {
     async function fetchAnalytics() {
+      setLoading(true);
       try {
-        // Fetch overview, flows, and team stats
+        const urlSuffix = selectedProject
+          ? `?projectId=${selectedProject}`
+          : '';
         const [overviewRes, flowsRes, teamRes] = await Promise.all([
-          fetch('/api/analytics/overview', { credentials: 'include' }),
-          fetch('/api/analytics/flows', { credentials: 'include' }),
-          fetch('/api/analytics/team', { credentials: 'include' }),
+          fetch(`/api/analytics/overview${urlSuffix}`, {
+            credentials: 'include',
+          }),
+          fetch(`/api/analytics/flows${urlSuffix}`, { credentials: 'include' }),
+          fetch(`/api/analytics/team${urlSuffix}`, { credentials: 'include' }),
         ]);
 
         const overviewData = await overviewRes.json();
         const flowsData = await flowsRes.json();
         const teamData = await teamRes.json();
-
         const teamStatsArray = teamData?.teamStats || [];
 
         // Fetch emails for all team members
@@ -55,7 +78,7 @@ export default function AnalyticsPage() {
     }
 
     fetchAnalytics();
-  }, []);
+  }, [selectedProject]);
 
   if (loading) {
     return (
@@ -101,12 +124,29 @@ export default function AnalyticsPage() {
   return (
     <div className="min-h-screen bg-gray-50 p-8">
       <motion.h1
-        className="text-3xl font-bold text-gray-800 mb-8 flex items-center gap-2"
+        className="text-3xl font-bold text-gray-800 mb-6 flex items-center gap-2"
         initial={{ opacity: 0, y: -10 }}
         animate={{ opacity: 1, y: 0 }}
       >
         <BarChart2 className="w-8 h-8 text-indigo-600" /> Analytics Dashboard
       </motion.h1>
+
+      {/* Project Selector */}
+      <div className="mb-6">
+        <label className="mr-2 font-medium text-gray-700">Project:</label>
+        <select
+          value={selectedProject}
+          onChange={(e) => setSelectedProject(e.target.value)}
+          className="border rounded px-3 py-1"
+        >
+          <option value="">All Projects</option>
+          {projects.map((p) => (
+            <option key={p._id} value={p._id}>
+              {p.name}
+            </option>
+          ))}
+        </select>
+      </div>
 
       {/* Summary Cards */}
       <motion.div

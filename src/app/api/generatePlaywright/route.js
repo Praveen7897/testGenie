@@ -6,7 +6,7 @@ import jwt from 'jsonwebtoken';
 
 const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
 
-// --- 🔒 Helper: verify JWT from cookie ---
+// --- 🔒 Verify JWT from cookies ---
 function verifyAuthToken(req) {
   const cookieHeader = req.headers.get('cookie');
   if (!cookieHeader) return null;
@@ -15,8 +15,7 @@ function verifyAuthToken(req) {
   if (!match) return null;
 
   try {
-    const decoded = jwt.verify(match[1], process.env.JWT_SECRET);
-    return decoded; // contains userId and email
+    return jwt.verify(match[1], process.env.JWT_SECRET);
   } catch (err) {
     console.error('Invalid or expired token:', err);
     return null;
@@ -25,7 +24,6 @@ function verifyAuthToken(req) {
 
 export async function POST(req) {
   try {
-    // --- Verify user authentication ---
     const decoded = verifyAuthToken(req);
     if (!decoded || !decoded.userId) {
       return NextResponse.json(
@@ -34,7 +32,7 @@ export async function POST(req) {
       );
     }
 
-    const { testCase } = await req.json();
+    const { testCase, projectId } = await req.json();
     if (!testCase) {
       return NextResponse.json(
         { success: false, error: 'Missing test case' },
@@ -47,7 +45,7 @@ export async function POST(req) {
     let script = '';
 
     if (process.env.USE_OPENAI === 'false') {
-      // 🧪 Mock fallback if OpenAI is off
+      // Mock fallback script
       script = `
 import { test, expect } from '@playwright/test';
 
@@ -59,7 +57,7 @@ test('${testCase.title}', async ({ page }) => {
 });
       `;
     } else {
-      // 🧠 Use OpenAI for Playwright script generation
+      // Use OpenAI to generate Playwright script
       const response = await openai.chat.completions.create({
         model: 'gpt-4o-mini',
         messages: [
@@ -82,12 +80,13 @@ Use Playwright JavaScript syntax only. No explanation.`,
       script = response.choices[0].message.content;
     }
 
-    // --- 🧩 Update only the script field in DB ---
+    // --- Update script in DB ---
+    const query = projectId
+      ? { projectId, 'testCases.testCaseId': testCase.testCaseId }
+      : { userId: decoded.userId, 'testCases.testCaseId': testCase.testCaseId };
+
     const updated = await TestCase.findOneAndUpdate(
-      {
-        userId: decoded.userId, // ✅ fixed field
-        'testCases.testCaseId': testCase.testCaseId,
-      },
+      query,
       { $set: { 'testCases.$.script': script } },
       { new: true }
     );
@@ -101,7 +100,7 @@ Use Playwright JavaScript syntax only. No explanation.`,
 
     return NextResponse.json({ success: true, script });
   } catch (err) {
-    console.error('Error generating Playwright script:', err);
+    console.error('generatePlaywright error:', err);
     return NextResponse.json(
       { success: false, error: err.message || 'Failed to generate script' },
       { status: 500 }

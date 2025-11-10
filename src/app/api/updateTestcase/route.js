@@ -26,9 +26,9 @@ export async function PATCH(req) {
       );
     }
 
-    const userId = decoded.userId; // ✅ Extracted from token
+    const userId = decoded.userId;
 
-    const { testCaseId, updatedTestCase } = await req.json();
+    const { testCaseId, updatedTestCase, projectId } = await req.json();
     if (!testCaseId || !updatedTestCase) {
       return NextResponse.json(
         { success: false, error: 'Missing data' },
@@ -36,18 +36,21 @@ export async function PATCH(req) {
       );
     }
 
-    // ✅ Update only editable fields for the specific user's test case
-    const result = await TestCase.updateOne(
-      { userId, 'testCases.testCaseId': testCaseId },
-      {
-        $set: {
-          'testCases.$.title': updatedTestCase.title,
-          'testCases.$.steps': updatedTestCase.steps,
-          'testCases.$.expected': updatedTestCase.expected,
-          'testCases.$.flowName': updatedTestCase.flowName || '',
-        },
-      }
-    );
+    // ✅ Build query based on projectId or userId
+    const query = projectId
+      ? { projectId, 'testCases.testCaseId': testCaseId }
+      : { userId, 'testCases.testCaseId': testCaseId };
+
+    // ✅ Update only editable fields
+    const result = await TestCase.updateOne(query, {
+      $set: {
+        'testCases.$.title': updatedTestCase.title,
+        'testCases.$.steps': updatedTestCase.steps,
+        'testCases.$.expected': updatedTestCase.expected,
+        'testCases.$.flowName': updatedTestCase.flowName || '',
+        'testCases.$.updatedAt': new Date(),
+      },
+    });
 
     return NextResponse.json({
       success: true,

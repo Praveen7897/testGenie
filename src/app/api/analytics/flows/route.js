@@ -2,17 +2,21 @@ import { NextResponse } from 'next/server';
 import dbConnect from '../../../../lib/mongoose';
 import TestCase from '../../../../models/testcase';
 
-export async function GET() {
+export async function GET(req) {
   try {
     await dbConnect();
 
+    const url = new URL(req.url);
+    const projectId = url.searchParams.get('projectId');
+
+    const matchStage = {
+      'testCases.flowName': { $exists: true, $ne: '' },
+    };
+    if (projectId) matchStage.projectId = projectId;
+
     const flowStats = await TestCase.aggregate([
+      { $match: matchStage },
       { $unwind: '$testCases' },
-      {
-        $match: {
-          'testCases.flowName': { $exists: true, $ne: '' }, // ✅ Only flows with names
-        },
-      },
       {
         $group: {
           _id: '$testCases.flowName',

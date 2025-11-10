@@ -60,6 +60,7 @@ export default function TestCaseList({
                 deleteSingleTestCase={deleteSingleTestCase}
                 generatePlaywrightScript={generatePlaywrightScript}
                 scriptLoading={scriptLoading}
+                // ✅ Only scripts for current project
                 generatedScripts={generatedScripts}
                 setGeneratedScripts={setGeneratedScripts}
                 onUpdate={(updatedTC) => handleUpdate(tc.testCaseId, updatedTC)}

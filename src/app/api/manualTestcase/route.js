@@ -25,28 +25,21 @@ function createIncrementalId(index) {
   return `TC-${String(index + 1).padStart(3, '0')}`;
 }
 
-// --- Helper: extract flow name from requirement/title/expected ---
+// --- Helper: extract flow name ---
 function extractFlowName(requirement = '', title = '', expected = '') {
-  const text = `${requirement || ''} ${title || ''} ${
-    expected || ''
-  }`.toLowerCase();
+  const text = `${requirement} ${title} ${expected}`.toLowerCase().trim();
+  if (!text) return 'General Flow';
 
-  if (!text.trim()) return 'General Flow';
-
-  const explicit1 = text.match(/flow\s*[:\-]\s*([a-z0-9\s]+)/i);
-  if (explicit1 && explicit1[1]) return explicit1[1].trim();
+  const explicit = text.match(/flow\s*[:\-]\s*([a-z0-9\s]+)/i);
+  if (explicit && explicit[1]) return explicit[1].trim();
 
   const keywords = [
     'login',
-    'signin',
     'signup',
-    'register',
     'checkout',
     'payment',
     'cart',
-    'add to cart',
     'reset password',
-    'password reset',
     'profile',
     'search',
     'logout',
@@ -61,9 +54,9 @@ function extractFlowName(requirement = '', title = '', expected = '') {
     if (text.includes(kw)) {
       const name = kw
         .split(' ')
-        .map((w) => (w.length ? w[0].toUpperCase() + w.slice(1) : w))
+        .map((w) => w[0].toUpperCase() + w.slice(1))
         .join(' ');
-      return name.toLowerCase().includes('flow') ? name : `${name} Flow`;
+      return name.includes('Flow') ? name : `${name} Flow`;
     }
   }
 
@@ -71,7 +64,8 @@ function extractFlowName(requirement = '', title = '', expected = '') {
     .replace(/[^a-zA-Z0-9\s]/g, ' ')
     .split(/\s+/)
     .filter((w) => w.length > 2);
-  if (words.length === 0) return 'General Flow';
+
+  if (!words.length) return 'General Flow';
   if (words.length === 1)
     return `${words[0][0].toUpperCase() + words[0].slice(1)} Flow`;
   return `${words[0][0].toUpperCase() + words[0].slice(1)} ${
@@ -84,16 +78,8 @@ export async function POST(req) {
   await dbConnect();
 
   try {
-    // ✅ Verify JWT authentication
     const decoded = verifyAuthToken(req);
-    if (!decoded || !decoded.userId) {
-      return NextResponse.json(
-        { success: false, error: 'Unauthorized or missing token' },
-        { status: 401 }
-      );
-    }
-
-    const { requirement = '', testCase } = await req.json();
+    const { requirement = '', testCase, projectId } = await req.json();
 
     if (!testCase || !testCase.title) {
       return NextResponse.json(
@@ -102,9 +88,20 @@ export async function POST(req) {
       );
     }
 
-    const userId = decoded.userId; // ✅ fixed field name
+    const userId = decoded?.userId || null;
+    if (!userId && !projectId) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: 'Either userId or projectId must be provided',
+        },
+        { status: 400 }
+      );
+    }
 
-    const previousDocs = await TestCase.find({ userId });
+    const previousDocs = await TestCase.find(
+      projectId ? { projectId } : { userId }
+    );
     const totalPreviousCases = previousDocs.reduce(
       (sum, doc) =>
         sum + (Array.isArray(doc.testCases) ? doc.testCases.length : 0),
@@ -128,34 +125,42 @@ export async function POST(req) {
         : [],
       expected: testCase.expected || '',
       script: testCase.script || '',
-      flowName: '',
+      flowName: extractFlowName(requirement, testCase.title, testCase.expected),
       createdAt: new Date(),
       updatedAt: new Date(),
       source: 'manual',
+      userId, // include userId if exists
+      projectId: projectId || null, // include projectId if exists
     };
 
-    tcToInsert.flowName = extractFlowName(
-      requirement,
-      tcToInsert.title,
-      tcToInsert.expected
+    const dup = await TestCase.findOne(
+      projectId
+        ? {
+            projectId,
+            $or: [
+              { 'testCases.title': tcToInsert.title },
+              { 'testCases.expected': tcToInsert.expected },
+            ],
+          }
+        : {
+            userId,
+            $or: [
+              { 'testCases.title': tcToInsert.title },
+              { 'testCases.expected': tcToInsert.expected },
+            ],
+          }
     );
 
-    const dup = await TestCase.findOne({
-      userId,
-      $or: [
-        { 'testCases.title': tcToInsert.title },
-        { 'testCases.expected': tcToInsert.expected },
-      ],
-    });
-
-    if (dup) {
+    if (dup)
       return NextResponse.json(
         { success: false, error: 'Duplicate test case detected' },
         { status: 409 }
       );
-    }
 
-    let doc = await TestCase.findOne({ userId, requirement });
+    let doc = await TestCase.findOne(
+      projectId ? { projectId, requirement } : { userId, requirement }
+    );
+
     if (doc) {
       const currentCount = doc.testCases.length;
       tcToInsert.testCaseId = createIncrementalId(
@@ -164,11 +169,10 @@ export async function POST(req) {
       doc.testCases.push(tcToInsert);
       await doc.save();
     } else {
-      doc = await TestCase.create({
-        userId,
-        requirement,
-        testCases: [tcToInsert],
-      });
+      const newDoc = projectId
+        ? { projectId, requirement, testCases: [tcToInsert] }
+        : { userId, requirement, testCases: [tcToInsert] };
+      doc = await TestCase.create(newDoc);
     }
 
     return NextResponse.json({ success: true, testCase: tcToInsert });
