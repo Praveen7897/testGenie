@@ -3,7 +3,7 @@ import TestCase from '../../../models/testcase';
 import { NextResponse } from 'next/server';
 import jwt from 'jsonwebtoken';
 
-// --- 🔒 Verify JWT from cookies ---
+// ---------------- Helper: verify JWT ----------------
 function verifyAuthToken(req) {
   const cookieHeader = req.headers.get('cookie');
   if (!cookieHeader) return null;
@@ -20,33 +20,26 @@ function verifyAuthToken(req) {
   }
 }
 
-// --- Helper: generate TC-### ids ---
+// ---------------- Helper: generate TC-### per project ----------------
 function createIncrementalId(index) {
   return `TC-${String(index + 1).padStart(3, '0')}`;
 }
 
-// --- Helper: extract flow name from requirement/title/expected ---
+// ---------------- Helper: extract flow name ----------------
 function extractFlowName(requirement = '', title = '', expected = '') {
-  const text = `${requirement || ''} ${title || ''} ${
-    expected || ''
-  }`.toLowerCase();
+  const text = `${requirement} ${title} ${expected}`.toLowerCase().trim();
+  if (!text) return 'General Flow';
 
-  if (!text.trim()) return 'General Flow';
-
-  const explicit1 = text.match(/flow\s*[:\-]\s*([a-z0-9\s]+)/i);
-  if (explicit1 && explicit1[1]) return explicit1[1].trim();
+  const explicit = text.match(/flow\s*[:\-]\s*([a-z0-9\s]+)/i);
+  if (explicit && explicit[1]) return explicit[1].trim();
 
   const keywords = [
     'login',
-    'signin',
     'signup',
-    'register',
     'checkout',
     'payment',
     'cart',
-    'add to cart',
     'reset password',
-    'password reset',
     'profile',
     'search',
     'logout',
@@ -61,9 +54,9 @@ function extractFlowName(requirement = '', title = '', expected = '') {
     if (text.includes(kw)) {
       const name = kw
         .split(' ')
-        .map((w) => (w.length ? w[0].toUpperCase() + w.slice(1) : w))
+        .map((w) => w[0].toUpperCase() + w.slice(1))
         .join(' ');
-      return name.toLowerCase().includes('flow') ? name : `${name} Flow`;
+      return name.includes('Flow') ? name : `${name} Flow`;
     }
   }
 
@@ -71,7 +64,8 @@ function extractFlowName(requirement = '', title = '', expected = '') {
     .replace(/[^a-zA-Z0-9\s]/g, ' ')
     .split(/\s+/)
     .filter((w) => w.length > 2);
-  if (words.length === 0) return 'General Flow';
+
+  if (!words.length) return 'General Flow';
   if (words.length === 1)
     return `${words[0][0].toUpperCase() + words[0].slice(1)} Flow`;
   return `${words[0][0].toUpperCase() + words[0].slice(1)} ${
@@ -79,21 +73,13 @@ function extractFlowName(requirement = '', title = '', expected = '') {
   } Flow`;
 }
 
-// --- 📦 Main POST handler ---
+// ---------------- 📦 Main POST handler ----------------
 export async function POST(req) {
   await dbConnect();
 
   try {
-    // ✅ Verify JWT authentication
     const decoded = verifyAuthToken(req);
-    if (!decoded || !decoded.userId) {
-      return NextResponse.json(
-        { success: false, error: 'Unauthorized or missing token' },
-        { status: 401 }
-      );
-    }
-
-    const { requirement = '', testCase } = await req.json();
+    const { requirement = '', testCase, projectId } = await req.json();
 
     if (!testCase || !testCase.title) {
       return NextResponse.json(
@@ -102,15 +88,29 @@ export async function POST(req) {
       );
     }
 
-    const userId = decoded.userId; // ✅ fixed field name
+    const userId = decoded?.userId || null;
+    if (!userId && !projectId) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: 'Either userId or projectId must be provided',
+        },
+        { status: 400 }
+      );
+    }
 
-    const previousDocs = await TestCase.find({ userId });
+    // ✅ Scope filter per project or user
+    const filter = projectId ? { projectId } : { userId, projectId: null };
+
+    // ✅ Count all existing testcases in the same project/user scope
+    const previousDocs = await TestCase.find(filter);
     const totalPreviousCases = previousDocs.reduce(
       (sum, doc) =>
         sum + (Array.isArray(doc.testCases) ? doc.testCases.length : 0),
       0
     );
 
+    // ✅ Prepare new testcase data
     const tcToInsert = {
       testCaseId: createIncrementalId(totalPreviousCases),
       title: testCase.title,
@@ -128,20 +128,17 @@ export async function POST(req) {
         : [],
       expected: testCase.expected || '',
       script: testCase.script || '',
-      flowName: '',
+      flowName: extractFlowName(requirement, testCase.title, testCase.expected),
       createdAt: new Date(),
       updatedAt: new Date(),
       source: 'manual',
+      userId,
+      projectId: projectId || null,
     };
 
-    tcToInsert.flowName = extractFlowName(
-      requirement,
-      tcToInsert.title,
-      tcToInsert.expected
-    );
-
+    // ✅ Duplicate check per project scope
     const dup = await TestCase.findOne({
-      userId,
+      ...(projectId ? { projectId } : { userId, projectId: null }),
       $or: [
         { 'testCases.title': tcToInsert.title },
         { 'testCases.expected': tcToInsert.expected },
@@ -155,25 +152,28 @@ export async function POST(req) {
       );
     }
 
-    let doc = await TestCase.findOne({ userId, requirement });
+    // ✅ Find doc for the same requirement & scope
+    let doc = await TestCase.findOne(
+      projectId
+        ? { projectId, requirement }
+        : { userId, projectId: null, requirement }
+    );
+
     if (doc) {
-      const currentCount = doc.testCases.length;
-      tcToInsert.testCaseId = createIncrementalId(
-        totalPreviousCases + currentCount
-      );
-      doc.testCases.push(tcToInsert);
+      // ✅ Always insert new testcase on top (like AI route)
+      doc.testCases.unshift(tcToInsert);
       await doc.save();
     } else {
-      doc = await TestCase.create({
-        userId,
-        requirement,
-        testCases: [tcToInsert],
-      });
+      // ✅ If no doc for requirement, create a new one
+      const newDoc = projectId
+        ? { projectId, requirement, testCases: [tcToInsert] }
+        : { userId, projectId: null, requirement, testCases: [tcToInsert] };
+      doc = await TestCase.create(newDoc);
     }
 
     return NextResponse.json({ success: true, testCase: tcToInsert });
   } catch (err) {
-    console.error('manualTestcase error:', err);
+    console.error('❌ manualTestcase error:', err);
     return NextResponse.json(
       {
         success: false,

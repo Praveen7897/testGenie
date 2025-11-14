@@ -2,35 +2,40 @@ import dbConnect from '../../../lib/mongoose';
 import TestCase from '../../../models/testcase';
 import { NextResponse } from 'next/server';
 import jwt from 'jsonwebtoken';
+import { cookies } from 'next/headers';
 
 export async function GET(req) {
   await dbConnect();
 
   try {
-    // ✅ Extract and verify JWT from the correct cookie name
-    const token = req.cookies.get('token')?.value;
-    if (!token) {
-      return NextResponse.json(
-        { error: 'Unauthorized: Missing token' },
-        { status: 401 }
-      );
-    }
+    const token = cookies().get('token')?.value;
+    if (!token)
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
     let decoded;
     try {
       decoded = jwt.verify(token, process.env.JWT_SECRET);
-    } catch (err) {
+    } catch {
       return NextResponse.json(
         { error: 'Unauthorized: Invalid token' },
         { status: 401 }
       );
     }
 
-    const userId = decoded.id; // ✅ use "id" (based on how you created the token)
+    const userId = decoded.id || decoded.userId;
+    const { searchParams } = new URL(req.url);
+    const projectId = searchParams.get('projectId');
 
-    // Fetch the user's test cases
-    const doc = await TestCase.findOne({ userId });
-    return NextResponse.json({ testCases: doc?.testCases || [] });
+    const docs = projectId
+      ? await TestCase.find({ projectId })
+      : await TestCase.find({ userId });
+
+    const allTestCases = docs.reduce(
+      (acc, doc) => acc.concat(doc.testCases || []),
+      []
+    );
+
+    return NextResponse.json({ testCases: allTestCases });
   } catch (err) {
     console.error('getTestcases error:', err);
     return NextResponse.json(

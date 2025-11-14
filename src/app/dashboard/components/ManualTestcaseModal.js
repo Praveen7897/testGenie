@@ -6,6 +6,7 @@ export default function ManualTestCaseModal({
   onSaved,
   userId,
   requirement = '',
+  projectId = null, // ✅ include projectId
 }) {
   const [title, setTitle] = useState('');
   const [steps, setSteps] = useState(['']);
@@ -27,15 +28,16 @@ export default function ManualTestCaseModal({
   const handleSave = async () => {
     if (!title.trim()) return alert('Please enter a title');
     if (!expected.trim()) return alert('Please enter expected result');
-    if (!userId) return alert('User ID missing (please re-login)');
+    if (!userId && !projectId) return alert('User ID or Project ID missing');
 
     setSaving(true);
     try {
       const payload = {
         userId,
+        projectId,
         requirement,
         testCase: {
-          testCaseId: Date.now(), // ensure numeric ID for descending order
+          testCaseId: Date.now(),
           title: title.trim(),
           steps: steps.map((s) => s.trim()).filter(Boolean),
           expected: expected.trim(),

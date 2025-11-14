@@ -3,16 +3,15 @@ import dbConnect from '../../../lib/mongoose';
 import TestCase from '../../../models/testcase';
 import OpenAI from 'openai';
 import jwt from 'jsonwebtoken';
-import { cookies } from 'next/headers'; // ✅ to access cookie
+import { cookies } from 'next/headers';
 
 const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
 
-// Generate incremental IDs (no username prefix)
+// ---------------- Helper functions ----------------
 function createIncrementalId(index) {
   return `TC-${String(index + 1).padStart(3, '0')}`;
 }
 
-// Create structured mock test case
 function createISTQBMockCase(
   index,
   title,
@@ -32,57 +31,8 @@ function createISTQBMockCase(
   };
 }
 
-// Extract flow name (unchanged)
 function extractFlowName(requirement) {
   if (!requirement || typeof requirement !== 'string') return '';
-
-  const explicit1 = requirement.match(/flow\s*[:\-]\s*([A-Za-z0-9\s]+)/i);
-  if (explicit1 && explicit1[1]) return explicit1[1].trim();
-
-  const explicit2 = requirement.match(/([A-Za-z0-9\s]+?)\s+flow\b/i);
-  if (explicit2 && explicit2[1]) return explicit2[1].trim();
-
-  const keywords = [
-    'login',
-    'signin',
-    'signup',
-    'register',
-    'checkout',
-    'payment',
-    'cart',
-    'add to cart',
-    'reset password',
-    'password reset',
-    'profile',
-    'search',
-    'logout',
-    'upload',
-    'download',
-    'subscribe',
-    'purchase',
-    'order',
-  ];
-  const text = requirement.toLowerCase();
-  for (const kw of keywords) {
-    if (text.includes(kw)) {
-      const name = kw
-        .split(' ')
-        .map((w) => (w.length > 0 ? w[0].toUpperCase() + w.slice(1) : w))
-        .join(' ');
-      return name.toLowerCase().includes('flow') ? name : `${name} Flow`;
-    }
-  }
-
-  const actionMatch = requirement.match(
-    /(?:as a .*?,?\s*)?(?:i|user)\s+(?:should|must|can|want to|want)\s+(?:be able to\s+)?([a-zA-Z0-9\s]{2,80})/i
-  );
-  if (actionMatch && actionMatch[1]) {
-    const words = actionMatch[1].trim().split(/\s+/).slice(0, 3);
-    return `${words
-      .map((w) => w[0].toUpperCase() + w.slice(1))
-      .join(' ')} Flow`;
-  }
-
   const words = requirement
     .replace(/[^a-zA-Z0-9\s]/g, ' ')
     .split(/\s+/)
@@ -95,25 +45,19 @@ function extractFlowName(requirement) {
   } Flow`;
 }
 
-// 🔁 Retry logic for OpenAI calls
 async function callOpenAIWithRetry(prompt, retries = 3, delay = 2000) {
   for (let i = 0; i < retries; i++) {
     try {
-      const response = await openai.chat.completions.create({
+      return await openai.chat.completions.create({
         model: 'gpt-4o-mini',
         messages: [{ role: 'user', content: prompt }],
         temperature: 0.4,
       });
-      return response;
     } catch (err) {
       if (err.status === 429 && i < retries - 1) {
-        console.warn(
-          `⚠️ Rate limit hit (attempt ${i + 1}/${retries}). Retrying in ${
-            delay / 1000
-          }s...`
-        );
-        await new Promise((resolve) => setTimeout(resolve, delay));
-        delay *= 2; // exponential backoff
+        console.warn(`⚠️ Rate limited. Retrying in ${delay / 1000}s...`);
+        await new Promise((res) => setTimeout(res, delay));
+        delay *= 2;
       } else {
         throw err;
       }
@@ -121,11 +65,11 @@ async function callOpenAIWithRetry(prompt, retries = 3, delay = 2000) {
   }
 }
 
+// ---------------- POST handler ----------------
 export async function POST(req) {
   await dbConnect();
 
   try {
-    // ✅ Extract JWT from cookies instead of body
     const cookieStore = cookies();
     const token = cookieStore.get('token')?.value;
 
@@ -139,15 +83,15 @@ export async function POST(req) {
     let decoded;
     try {
       decoded = jwt.verify(token, process.env.JWT_SECRET);
-    } catch (err) {
+    } catch {
       return NextResponse.json(
         { success: false, error: 'Invalid or expired token' },
         { status: 401 }
       );
     }
 
-    const userId = decoded.userId; // ✅ from token payload
-    const { requirement } = await req.json();
+    const userId = decoded.userId;
+    const { requirement, projectId } = await req.json();
 
     if (!requirement) {
       return NextResponse.json(
@@ -156,8 +100,10 @@ export async function POST(req) {
       );
     }
 
-    // Count previous testcases for incremental IDs
-    const previousDocs = await TestCase.find({ userId });
+    // ✅ FIX #1: use `null` instead of `$exists: false`
+    const filter = projectId ? { projectId } : { userId, projectId: null };
+
+    const previousDocs = await TestCase.find(filter);
     const totalPreviousCases = previousDocs.reduce(
       (sum, doc) =>
         sum + (Array.isArray(doc.testCases) ? doc.testCases.length : 0),
@@ -167,115 +113,94 @@ export async function POST(req) {
     const flowName = extractFlowName(requirement);
     let candidateTestCases = [];
 
-    // Mock mode if OpenAI disabled
+    // --- Use mock mode if AI disabled ---
     if (process.env.USE_OPENAI === 'false') {
       candidateTestCases = [
         createISTQBMockCase(
-          totalPreviousCases + 0,
+          totalPreviousCases,
           'Successful Login with Valid Credentials',
-          'To verify that a user can successfully log in with valid username and password.',
-          [
-            'User must have an active account with valid credentials.',
-            'Application is accessible.',
-          ],
-          [
-            'Navigate to the login page.',
-            'Enter valid username.',
-            'Enter password.',
-            'Click "Login".',
-          ],
-          'User is redirected to dashboard with welcome message.'
+          'To verify login works with valid credentials',
+          ['Active account', 'App is accessible'],
+          ['Go to login page', 'Enter valid username/password', 'Click login'],
+          'User redirected to dashboard'
         ),
         createISTQBMockCase(
           totalPreviousCases + 1,
-          'Login Failure with Invalid Password',
-          'To verify system shows an error when invalid credentials are entered.',
-          ['User has an existing account.', 'Application is accessible.'],
-          [
-            'Navigate to the login page.',
-            'Enter valid username.',
-            'Enter wrong password.',
-            'Click "Login".',
-          ],
-          'System displays "Invalid credentials".'
+          'Invalid Login Attempt',
+          'To verify system blocks invalid credentials',
+          ['User exists', 'App accessible'],
+          ['Go to login', 'Enter wrong password', 'Click login'],
+          'System shows "Invalid credentials"'
         ),
       ].map((tc) => ({ ...tc, flowName }));
     } else {
-      // OpenAI case generation with retry
+      // --- AI generation ---
       const prompt = `
-You are a senior ISTQB-certified QA engineer. 
-Generate 3 to 5 professional test cases for the following requirement:
+You are a senior ISTQB-certified QA engineer.
+Generate 3 to 5 professional test cases for this requirement:
 
 "${requirement}"
 
-Each test case must be structured as:
----
-**Title:** <short descriptive title>
-**Objective:** <what this test case aims to verify>
-**Preconditions:** <conditions that must be true before execution>
-**Test Steps:**
-1. <step 1>
-2. <step 2>
-...
-**Expected Result:** <what should happen if the system works correctly>
----
-
-Output in plain text, well formatted.
+Each test case must include:
+Title, Objective, Preconditions, Test Steps, Expected Result
+Format with **bold** section titles.
 `;
 
       const response = await callOpenAIWithRetry(prompt);
-      const content = response.choices[0].message.content;
+      const content = response.choices[0]?.message?.content || '';
       const rawCases = content.split(/\n\s*---\s*\n/).filter(Boolean);
 
-      candidateTestCases = rawCases.map((block, i) => ({
-        testCaseId: createIncrementalId(totalPreviousCases + i),
-        title:
-          block.match(/\*\*Title:\*\*\s*(.*)/)?.[1]?.trim() ||
-          `Test Case ${i + 1}`,
-        objective: block.match(/\*\*Objective:\*\*\s*(.*)/)?.[1]?.trim() || '',
-        preconditions:
-          block
-            .match(
-              /\*\*Preconditions:\*\*\s*([\s\S]*?)\*\*Test Steps:\*\*/
-            )?.[1]
-            ?.trim()
-            .split('\n')
-            .map((s) => s.trim())
-            .filter(Boolean) || [],
-        steps:
-          (block.match(
-            /\*\*Test Steps:\*\*\s*([\s\S]*?)\*\*Expected Result:\*\*/
-          ) || [])[1]
-            ?.trim()
-            .split('\n')
-            .map((s) => s.replace(/^\d+\.\s*/, '').trim())
-            .filter(Boolean) || [],
-        expected:
-          block.match(/\*\*Expected Result:\*\*\s*(.*)/)?.[1]?.trim() || '',
-        script: '',
-        flowName,
-      }));
-    }
+      candidateTestCases = rawCases
+        .map((block, i) => {
+          const title = block.match(/\*\*Title:\*\*\s*(.*)/)?.[1]?.trim();
+          const objective =
+            block.match(/\*\*Objective:\*\*\s*(.*)/)?.[1]?.trim() || '';
+          const preconditions =
+            block
+              .match(
+                /\*\*Preconditions:\*\*\s*([\s\S]*?)\*\*Test Steps:\*\*/
+              )?.[1]
+              ?.split('\n')
+              .map((s) => s.trim())
+              .filter(Boolean) || [];
+          const steps =
+            block
+              .match(
+                /\*\*Test Steps:\*\*\s*([\s\S]*?)\*\*Expected Result:\*\*/
+              )?.[1]
+              ?.split('\n')
+              .map((s) => s.replace(/^\d+\.\s*/, '').trim())
+              .filter(Boolean) || [];
+          const expected = block
+            .match(/\*\*Expected Result:\*\*\s*(.*)/)?.[1]
+            ?.trim();
 
-    // Ensure defaults
-    candidateTestCases.forEach((tc, idx) => {
-      tc.script = tc.script || '';
-      tc.flowName = tc.flowName || flowName;
-      if (!tc.testCaseId)
-        tc.testCaseId = createIncrementalId(totalPreviousCases + idx);
-    });
+          if (!title || !expected) return null;
+
+          return {
+            testCaseId: createIncrementalId(totalPreviousCases + i),
+            title,
+            objective,
+            preconditions,
+            steps,
+            expected,
+            script: '',
+            flowName,
+          };
+        })
+        .filter(Boolean);
+    }
 
     // Remove duplicates
     const nonDuplicateTestCases = [];
     for (const tc of candidateTestCases) {
       const dup = await TestCase.findOne({
-        userId,
+        ...(projectId ? { projectId } : { userId, projectId: null }),
         $or: [
           { 'testCases.title': tc.title },
           { 'testCases.expected': tc.expected },
         ],
       });
-
       if (!dup) nonDuplicateTestCases.push(tc);
     }
 
@@ -287,14 +212,19 @@ Output in plain text, well formatted.
       });
     }
 
-    // Append or create new doc
-    let targetDoc = await TestCase.findOne({ userId, requirement });
-    if (targetDoc) {
-      targetDoc.testCases = targetDoc.testCases.concat(nonDuplicateTestCases);
-      await targetDoc.save();
+    // ✅ FIX #2: prepend new test cases & use projectId:null safely
+    const query = projectId
+      ? { projectId, requirement }
+      : { userId, requirement, projectId: null };
+
+    let doc = await TestCase.findOne(query);
+
+    if (doc) {
+      doc.testCases = nonDuplicateTestCases.concat(doc.testCases);
+      await doc.save();
     } else {
-      targetDoc = await TestCase.create({
-        userId,
+      await TestCase.create({
+        ...(projectId ? { projectId } : { userId }),
         requirement,
         testCases: nonDuplicateTestCases,
       });

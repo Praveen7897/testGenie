@@ -5,15 +5,15 @@ import jwt from 'jsonwebtoken';
 
 export async function DELETE(req) {
   await dbConnect();
+
   try {
-    // ✅ Extract and verify JWT from cookies
+    // 🔒 Verify JWT
     const token = req.cookies.get('token')?.value;
-    if (!token) {
+    if (!token)
       return NextResponse.json(
         { success: false, error: 'Unauthorized: Missing token' },
         { status: 401 }
       );
-    }
 
     let decoded;
     try {
@@ -25,17 +25,25 @@ export async function DELETE(req) {
       );
     }
 
-    const userId = decoded.userId; // ✅ Extract userId from verified token
+    const userId = decoded.userId;
 
-    // Delete ALL documents for this user
-    const result = await TestCase.deleteMany({ userId });
+    // ✅ Extract query params
+    const { searchParams } = new URL(req.url);
+    const projectId = searchParams.get('projectId');
+
+    let filter;
+    if (projectId) filter = { projectId }; // Delete by project
+    else filter = { userId }; // Backward-compatible
+
+    // Delete all matching documents
+    const result = await TestCase.deleteMany(filter);
 
     return NextResponse.json({
       success: true,
       deletedCount: result.deletedCount,
     });
   } catch (err) {
-    console.error('deleteTestcases error:', err);
+    console.error('deleteAllTestcases error:', err);
     return NextResponse.json(
       { success: false, error: 'Failed to delete test cases' },
       { status: 500 }

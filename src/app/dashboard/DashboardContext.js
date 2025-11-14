@@ -1,5 +1,6 @@
 'use client';
-import { createContext, useContext, useState, useEffect } from 'react';
+
+import { createContext, useContext, useState, useEffect, useRef } from 'react';
 import * as api from '../../lib/api';
 
 const DashboardContext = createContext();
@@ -10,39 +11,60 @@ export function DashboardProvider({ children }) {
   const [casesPerPage] = useState(5);
   const [loading, setLoading] = useState(false);
   const [userId, setUserId] = useState(null);
+  const [projects, setProjects] = useState([]);
+  const [currentProject, setCurrentProject] = useState(null);
+  const mounted = useRef(false);
 
+  // --- Initialize user and projects ---
   useEffect(() => {
-    const savedPage = Number(localStorage.getItem('dashboardPage'));
-    if (savedPage && !isNaN(savedPage)) setPage(savedPage);
+    const init = async () => {
+      let storedEmail = localStorage.getItem('userEmail');
+      if (!storedEmail) {
+        try {
+          const res = await api.verifySession();
+          if (res?.email) {
+            storedEmail = res.email;
+            localStorage.setItem('userEmail', storedEmail);
+          }
+        } catch {
+          console.warn('No valid cookie session');
+        }
+      }
+      if (storedEmail) setUserId(storedEmail);
 
-    const savedCases = localStorage.getItem('dashboardTestCases');
-    if (savedCases) setTestCases(JSON.parse(savedCases));
-
-    const storedEmail = localStorage.getItem('userEmail');
-    if (storedEmail) setUserId(storedEmail);
+      // Fetch projects
+      try {
+        const res = await api.fetchProjects();
+        if (res.success) setProjects(res.projects || []);
+      } catch (err) {
+        console.error('Failed to fetch projects', err);
+      }
+    };
+    init();
   }, []);
 
+  // Persist page
   useEffect(() => {
-    localStorage.setItem('dashboardPage', String(page));
+    if (mounted.current) localStorage.setItem('dashboardPage', String(page));
+    else mounted.current = true;
   }, [page]);
 
+  // --- Load test cases when user or project changes ---
   useEffect(() => {
-    if (testCases.length > 0)
-      localStorage.setItem('dashboardTestCases', JSON.stringify(testCases));
-    else localStorage.removeItem('dashboardTestCases');
-  }, [testCases]);
-
-  // Fetch test cases once when userId loads, only if not cached
-  useEffect(() => {
-    if (!userId) return;
-    if (testCases.length > 0) return;
+    if (!userId) {
+      setTestCases([]);
+      return;
+    }
 
     (async () => {
       try {
         setLoading(true);
-        const data = await api.fetchTestCases(userId);
+        const projectId = currentProject?._id || null;
+        const data = await api.fetchTestCases({ userId, projectId });
         const list = Array.isArray(data?.testCases)
-          ? data.testCases.sort((a, b) => b.testCaseId - a.testCaseId) // newest first
+          ? data.testCases.sort((a, b) =>
+              b.testCaseId.localeCompare(a.testCaseId)
+            )
           : [];
         setTestCases(list);
       } catch (err) {
@@ -51,7 +73,7 @@ export function DashboardProvider({ children }) {
         setLoading(false);
       }
     })();
-  }, [userId]);
+  }, [userId, currentProject]);
 
   const value = {
     testCases,
@@ -61,6 +83,10 @@ export function DashboardProvider({ children }) {
     casesPerPage,
     loading,
     userId,
+    setUserId,
+    projects,
+    currentProject,
+    setCurrentProject,
   };
 
   return (
