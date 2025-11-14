@@ -17,7 +17,7 @@ export async function GET(req) {
 
     const projects = await Project.find({
       $or: [{ ownerId: decoded.userId }, { members: decoded.userId }],
-    }).select('_id name');
+    }); // ← returns name + description + members
 
     return NextResponse.json({ success: true, projects });
   } catch (err) {

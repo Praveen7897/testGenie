@@ -292,18 +292,24 @@ export default function Dashboard() {
       <div className="sticky top-0 z-20 bg-gray-50 border-b border-gray-200">
         <div className="w-full max-w-3xl mx-auto py-4 px-4 space-y-2">
           {projects?.length > 0 && (
-            <select
-              className="border rounded-lg p-2 w-full mb-2"
-              value={currentProject?._id || ''}
-              onChange={(e) => handleProjectChange(e.target.value)}
-            >
-              <option value="">Independent / No Project</option>
-              {projects.map((p) => (
-                <option key={p._id} value={p._id}>
-                  {p.name}
-                </option>
-              ))}
-            </select>
+            <div className="flex flex-col">
+              <label className="text-sm font-medium text-gray-600 mb-1">
+                Select Project
+              </label>
+
+              <select
+                className="border rounded-lg p-2 w-full mb-2"
+                value={currentProject?._id || ''}
+                onChange={(e) => handleProjectChange(e.target.value)}
+              >
+                <option value="">Independent / No Project</option>
+                {projects.map((p) => (
+                  <option key={p._id} value={p._id}>
+                    {p.name}
+                  </option>
+                ))}
+              </select>
+            </div>
           )}
 
           <RequirementInput
