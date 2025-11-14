@@ -100,7 +100,7 @@ export default function Dashboard() {
         projectId,
       });
 
-      // ✅ Fetch latest test cases after AI generation
+      // Fetch latest test cases after AI generation
       const { testCases: fetchedCases } = await api.fetchTestCases({
         userId,
         projectId,
