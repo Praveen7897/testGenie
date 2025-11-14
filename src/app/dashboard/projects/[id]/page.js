@@ -8,6 +8,7 @@ export default function ProjectDetail() {
   const { id } = useParams();
   const router = useRouter();
 
+  // ---------------- States ----------------
   const [project, setProject] = useState(null);
   const [memberEmail, setMemberEmail] = useState('');
   const [allUsers, setAllUsers] = useState([]);
@@ -17,43 +18,39 @@ export default function ProjectDetail() {
   const [isEditing, setIsEditing] = useState(false);
   const [editData, setEditData] = useState({ name: '', description: '' });
 
-  // ---------------- Load project & current user on mount ----------------
+  // ---------------- Initial load ----------------
   useEffect(() => {
-    loadCurrentUser();
-    loadProject();
-  }, []);
+    async function init() {
+      setLoading(true);
+      try {
+        // Load current user first
+        const userData = await fetchWithAuth('/api/me');
+        setCurrentUser(userData?.user || null);
 
+        // Load project data
+        const projectData = await fetchWithAuth(`/api/projects/${id}`);
+        setProject(projectData || null);
+      } catch (err) {
+        console.error('❌ Failed to initialize project page:', err);
+        setProject(null);
+      } finally {
+        setLoading(false);
+      }
+    }
+    init();
+  }, [id]);
+
+  // ---------------- Set edit data when project loads ----------------
   useEffect(() => {
     if (project) {
       setEditData({
-        name: project?.name || '',
-        description: project?.description || '',
+        name: project.name || '',
+        description: project.description || '',
       });
     }
   }, [project]);
 
-  async function loadCurrentUser() {
-    try {
-      const data = await fetchWithAuth('/api/me');
-      setCurrentUser(data?.user || null);
-    } catch (err) {
-      console.error('❌ Failed to load current user:', err);
-    }
-  }
-
-  async function loadProject() {
-    setLoading(true);
-    try {
-      const data = await fetchWithAuth(`/api/projects/${id}`);
-      setProject(data || null);
-    } catch (err) {
-      console.error('❌ Failed to load project:', err);
-      setProject(null);
-    } finally {
-      setLoading(false);
-    }
-  }
-
+  // ---------------- Load available users ----------------
   async function loadUsers() {
     if (!project || !currentUser) return;
 
@@ -91,7 +88,9 @@ export default function ProjectDetail() {
         body: JSON.stringify({ projectId: id, memberEmail }),
       });
       setMemberEmail('');
-      loadProject();
+      // Reload project to reflect new member
+      const updatedProject = await fetchWithAuth(`/api/projects/${id}`);
+      setProject(updatedProject || null);
     } catch (err) {
       console.error('❌ Failed to add member:', err);
     }
@@ -106,7 +105,8 @@ export default function ProjectDetail() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ projectId: id, memberEmail: email }),
       });
-      loadProject();
+      const updatedProject = await fetchWithAuth(`/api/projects/${id}`);
+      setProject(updatedProject || null);
     } catch (err) {
       console.error('❌ Failed to remove member:', err);
     }
@@ -121,11 +121,9 @@ export default function ProjectDetail() {
       alert('Project deleted successfully.');
       router.push('/dashboard/projects');
     } catch (err) {
-      // ✅ Friendly message for linked test cases
       const msg = err.message?.includes('400')
         ? '❗ Cannot delete this project because it has test cases linked. Please delete all test cases first.'
         : err.message || '❌ Failed to delete project.';
-
       alert(msg);
     }
   }
@@ -139,13 +137,14 @@ export default function ProjectDetail() {
         body: JSON.stringify(editData),
       });
       setIsEditing(false);
-      loadProject();
+      const updatedProject = await fetchWithAuth(`/api/projects/${id}`);
+      setProject(updatedProject || null);
     } catch (err) {
       console.error('❌ Failed to save edits:', err);
     }
   }
 
-  // ---------------- Render ----------------
+  // ---------------- Loading & access checks ----------------
   if (loading)
     return (
       <div className="p-6 text-center text-gray-400 animate-pulse">
@@ -160,8 +159,9 @@ export default function ProjectDetail() {
       </div>
     );
 
-  const isOwner = String(project?.ownerId) === String(currentUser?.userId);
+  const isOwner = String(project.ownerId) === String(currentUser.userId);
 
+  // ---------------- Render ----------------
   return (
     <div className="p-6 max-w-4xl mx-auto space-y-8">
       {/* Back Button */}
@@ -236,7 +236,7 @@ export default function ProjectDetail() {
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
         >
-          {project?.description || 'No description provided.'}
+          {project.description || 'No description provided.'}
         </motion.p>
       )}
 
