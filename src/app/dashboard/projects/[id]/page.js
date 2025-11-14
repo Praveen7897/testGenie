@@ -18,6 +18,8 @@ export default function ProjectDetail() {
   const [isEditing, setIsEditing] = useState(false);
   const [editData, setEditData] = useState({ name: '', description: '' });
 
+  // Load project + user on mount only
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => {
     loadCurrentUser();
     loadProject();
@@ -69,12 +71,14 @@ export default function ProjectDetail() {
         (email) =>
           email !== currentUser.email && !existingMemberEmails.includes(email)
       );
+
       setAllUsers(filteredUsers);
     } catch (err) {
       console.error('❌ Failed to load users:', err);
     }
   }
 
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => {
     loadUsers();
   }, [project, currentUser]);
@@ -138,7 +142,7 @@ export default function ProjectDetail() {
   if (!project || !currentUser)
     return (
       <div className="p-6 text-center text-red-500">
-        Project not found or you don't have access.
+        {"Project not found or you don't have access."}
       </div>
     );
 
