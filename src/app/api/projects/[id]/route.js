@@ -1,97 +1,76 @@
+import { NextResponse } from 'next/server';
 import dbConnect from '@/lib/mongoose';
 import Project from '@/models/Project';
 import { cookies } from 'next/headers';
 import { verifyToken } from '@/lib/auth';
 
-// ✅ GET — Fetch project details
+// ---------------- GET ----------------
 export async function GET(req, { params }) {
   await dbConnect();
-  const { id } = params;
-
   const token = cookies().get('token')?.value;
   const decoded = verifyToken(token);
+
   if (!decoded)
-    return new Response(JSON.stringify({ error: 'Not authorized' }), {
-      status: 401,
-    });
+    return NextResponse.json({ error: 'Not authorized' }, { status: 401 });
 
-  const project = await Project.findById(id)
-    .populate('members', 'email')
-    .lean();
-  if (!project)
-    return new Response(JSON.stringify({ error: 'Project not found' }), {
-      status: 404,
-    });
-
-  const isOwner = project.ownerId.toString() === decoded.userId;
-  const isMember = project.members.some(
-    (m) => m._id.toString() === decoded.userId
+  const project = await Project.findById(params.id).populate(
+    'members',
+    'email'
   );
 
-  if (!isOwner && !isMember)
-    return new Response(JSON.stringify({ error: 'Access denied' }), {
-      status: 403,
-    });
+  if (!project)
+    return NextResponse.json({ error: 'Project not found' }, { status: 404 });
 
-  return new Response(JSON.stringify(project), { status: 200 });
+  return NextResponse.json(project);
 }
 
-// ✅ PUT — Update project name & description
+// ---------------- PUT ----------------
 export async function PUT(req, { params }) {
   await dbConnect();
-  const { id } = params;
-
   const token = cookies().get('token')?.value;
   const decoded = verifyToken(token);
+
   if (!decoded)
-    return new Response(JSON.stringify({ error: 'Not authorized' }), {
-      status: 401,
-    });
+    return NextResponse.json({ error: 'Not authorized' }, { status: 401 });
 
-  const project = await Project.findById(id);
+  const project = await Project.findById(params.id);
   if (!project)
-    return new Response(JSON.stringify({ error: 'Project not found' }), {
-      status: 404,
-    });
+    return NextResponse.json({ error: 'Project not found' }, { status: 404 });
 
-  if (project.ownerId.toString() !== decoded.userId) {
-    return new Response(JSON.stringify({ error: 'Only owner can edit' }), {
-      status: 403,
-    });
-  }
+  if (project.ownerId.toString() !== decoded.userId)
+    return NextResponse.json({ error: 'Only owner can edit' }, { status: 403 });
 
   const { name, description } = await req.json();
-  if (name) project.name = name;
-  if (description) project.description = description;
+
+  if (name !== undefined) project.name = name;
+  if (description !== undefined) project.description = description;
 
   await project.save();
-  return new Response(JSON.stringify(project), { status: 200 });
+
+  return NextResponse.json(project);
 }
 
-// ✅ DELETE — Delete project
+// ---------------- DELETE ----------------
 export async function DELETE(req, { params }) {
   await dbConnect();
-  const { id } = params;
-
   const token = cookies().get('token')?.value;
   const decoded = verifyToken(token);
+
   if (!decoded)
-    return new Response(JSON.stringify({ error: 'Not authorized' }), {
-      status: 401,
-    });
+    return NextResponse.json({ error: 'Not authorized' }, { status: 401 });
 
-  const project = await Project.findById(id);
+  const project = await Project.findById(params.id);
+
   if (!project)
-    return new Response(JSON.stringify({ error: 'Project not found' }), {
-      status: 404,
-    });
+    return NextResponse.json({ error: 'Project not found' }, { status: 404 });
 
-  if (project.ownerId.toString() !== decoded.userId) {
-    return new Response(JSON.stringify({ error: 'Only owner can delete' }), {
-      status: 403,
-    });
-  }
+  if (project.ownerId.toString() !== decoded.userId)
+    return NextResponse.json(
+      { error: 'Only owner can delete' },
+      { status: 403 }
+    );
 
   await project.deleteOne();
-  return new Response(JSON.stringify({ success: true }), { status: 200 });
+
+  return NextResponse.json({ success: true });
 }
