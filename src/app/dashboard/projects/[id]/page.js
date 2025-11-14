@@ -8,7 +8,6 @@ export default function ProjectDetail() {
   const { id } = useParams();
   const router = useRouter();
 
-  // ---------------- States ----------------
   const [project, setProject] = useState(null);
   const [memberEmail, setMemberEmail] = useState('');
   const [allUsers, setAllUsers] = useState([]);
@@ -18,68 +17,73 @@ export default function ProjectDetail() {
   const [isEditing, setIsEditing] = useState(false);
   const [editData, setEditData] = useState({ name: '', description: '' });
 
-  // ---------------- Initial load ----------------
+  // ---------------- Load project & current user on mount ----------------
   useEffect(() => {
-    async function init() {
+    async function loadData() {
       setLoading(true);
       try {
-        // Load current user first
-        const userData = await fetchWithAuth('/api/me');
+        const [userData, projectData] = await Promise.all([
+          fetchWithAuth('/api/me'),
+          fetchWithAuth(`/api/projects/${id}`),
+        ]);
         setCurrentUser(userData?.user || null);
-
-        // Load project data
-        const projectData = await fetchWithAuth(`/api/projects/${id}`);
         setProject(projectData || null);
       } catch (err) {
-        console.error('❌ Failed to initialize project page:', err);
+        console.error('❌ Failed to load project or user:', err);
         setProject(null);
       } finally {
         setLoading(false);
       }
     }
-    init();
+    loadData();
   }, [id]);
 
-  // ---------------- Set edit data when project loads ----------------
   useEffect(() => {
     if (project) {
       setEditData({
-        name: project.name || '',
-        description: project.description || '',
+        name: project?.name || '',
+        description: project?.description || '',
       });
     }
   }, [project]);
 
-  // ---------------- Load available users ----------------
-  async function loadUsers() {
-    if (!project || !currentUser) return;
-
-    try {
-      const data = await fetchWithAuth('/api/users/getEmails', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ userIds: [] }),
-      });
-
-      const existingMemberEmails = project.members?.map((m) => m.email) || [];
-      const userList = Object.values(data || {});
-      const filteredUsers = userList.filter(
-        (email) =>
-          email !== currentUser.email && !existingMemberEmails.includes(email)
-      );
-      setAllUsers(filteredUsers);
-    } catch (err) {
-      console.error('❌ Failed to load users:', err);
-    }
-  }
-
+  // ---------------- Load all users once ----------------
   useEffect(() => {
+    async function loadUsers() {
+      if (!currentUser || allUsers.length > 0) return;
+
+      try {
+        const data = await fetchWithAuth('/api/users/getEmails', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ userIds: [] }),
+        });
+
+        const existingMemberEmails =
+          project?.members?.map((m) => m.email) || [];
+        const userList = Object.values(data || {}).filter(
+          (email) =>
+            email !== currentUser.email && !existingMemberEmails.includes(email)
+        );
+        setAllUsers(userList);
+      } catch (err) {
+        console.error('❌ Failed to load users:', err);
+      }
+    }
+
     loadUsers();
-  }, [project, currentUser]);
+  }, [currentUser, project, allUsers.length]);
 
   // ---------------- Member Management ----------------
   async function handleAddMember() {
     if (!memberEmail) return alert('Please select a user');
+
+    // Optimistic UI update
+    setProject((prev) => ({
+      ...prev,
+      members: [...prev.members, { email: memberEmail }],
+    }));
+    setMemberEmail('');
 
     try {
       await fetchWithAuth('/api/projects/addMember', {
@@ -87,17 +91,25 @@ export default function ProjectDetail() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ projectId: id, memberEmail }),
       });
-      setMemberEmail('');
-      // Reload project to reflect new member
-      const updatedProject = await fetchWithAuth(`/api/projects/${id}`);
-      setProject(updatedProject || null);
     } catch (err) {
       console.error('❌ Failed to add member:', err);
+      // Rollback
+      setProject((prev) => ({
+        ...prev,
+        members: prev.members.filter((m) => m.email !== memberEmail),
+      }));
     }
   }
 
   async function handleRemoveMember(email) {
     if (!confirm(`Remove ${email} from project?`)) return;
+
+    // Optimistic UI update
+    const originalMembers = project.members;
+    setProject((prev) => ({
+      ...prev,
+      members: prev.members.filter((m) => m.email !== email),
+    }));
 
     try {
       await fetchWithAuth('/api/projects/removeMember', {
@@ -105,10 +117,10 @@ export default function ProjectDetail() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ projectId: id, memberEmail: email }),
       });
-      const updatedProject = await fetchWithAuth(`/api/projects/${id}`);
-      setProject(updatedProject || null);
     } catch (err) {
       console.error('❌ Failed to remove member:', err);
+      // Rollback
+      setProject((prev) => ({ ...prev, members: originalMembers }));
     }
   }
 
@@ -137,18 +149,19 @@ export default function ProjectDetail() {
         body: JSON.stringify(editData),
       });
       setIsEditing(false);
-      const updatedProject = await fetchWithAuth(`/api/projects/${id}`);
-      setProject(updatedProject || null);
+      setProject((prev) => ({ ...prev, ...editData }));
     } catch (err) {
       console.error('❌ Failed to save edits:', err);
     }
   }
 
-  // ---------------- Loading & access checks ----------------
+  // ---------------- Render ----------------
   if (loading)
     return (
-      <div className="p-6 text-center text-gray-400 animate-pulse">
-        Loading project...
+      <div className="p-6 space-y-2 animate-pulse">
+        <div className="h-6 bg-gray-300 rounded w-1/4"></div>
+        <div className="h-4 bg-gray-300 rounded w-3/4"></div>
+        <div className="h-4 bg-gray-300 rounded w-2/3"></div>
       </div>
     );
 
@@ -159,9 +172,8 @@ export default function ProjectDetail() {
       </div>
     );
 
-  const isOwner = String(project.ownerId) === String(currentUser.userId);
+  const isOwner = String(project?.ownerId) === String(currentUser?.userId);
 
-  // ---------------- Render ----------------
   return (
     <div className="p-6 max-w-4xl mx-auto space-y-8">
       {/* Back Button */}
@@ -236,7 +248,7 @@ export default function ProjectDetail() {
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
         >
-          {project.description || 'No description provided.'}
+          {project?.description || 'No description provided.'}
         </motion.p>
       )}
 
@@ -247,7 +259,7 @@ export default function ProjectDetail() {
           <AnimatePresence>
             {project.members?.map((m) => (
               <motion.li
-                key={m._id}
+                key={m._id || m.email}
                 className="flex justify-between items-center bg-gray-50 rounded-xl p-3 shadow-sm hover:shadow-md transition"
                 whileHover={{ scale: 1.02 }}
                 initial={{ opacity: 0, y: 10 }}
