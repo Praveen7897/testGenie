@@ -56,19 +56,30 @@ export default function Dashboard() {
   const handleProjectChange = async (projectId) => {
     const selected = projects.find((p) => p._id === projectId);
     setCurrentProject(selected || null);
-    localStorage.setItem('currentProjectId', projectId || ''); // ✅ persist
+    localStorage.setItem('currentProjectId', projectId || '');
     setTestCases([]);
     setGeneratedScripts({});
     setPage(1);
 
-    // Fetch AI-generated test cases for the new project
     if (userId) {
       try {
         const { testCases: fetchedCases } = await api.fetchTestCases({
           userId,
           projectId: projectId || null,
         });
-        if (Array.isArray(fetchedCases)) setTestCases(fetchedCases);
+        if (Array.isArray(fetchedCases)) {
+          const sorted = fetchedCases
+            .filter(
+              (tc, i, arr) =>
+                i === arr.findIndex((t) => t.testCaseId === tc.testCaseId)
+            )
+            .sort((a, b) => {
+              const numA = parseInt(a.testCaseId?.split('-')[1] || 0);
+              const numB = parseInt(b.testCaseId?.split('-')[1] || 0);
+              return numB - numA;
+            });
+          setTestCases(sorted);
+        }
       } catch (err) {
         console.error('Error fetching test cases for project switch:', err);
       }
@@ -94,7 +105,20 @@ export default function Dashboard() {
         userId,
         projectId,
       });
-      if (Array.isArray(fetchedCases)) setTestCases(fetchedCases);
+
+      if (Array.isArray(fetchedCases)) {
+        const sorted = fetchedCases
+          .filter(
+            (tc, i, arr) =>
+              i === arr.findIndex((t) => t.testCaseId === tc.testCaseId)
+          )
+          .sort((a, b) => {
+            const numA = parseInt(a.testCaseId?.split('-')[1] || 0);
+            const numB = parseInt(b.testCaseId?.split('-')[1] || 0);
+            return numB - numA;
+          });
+        setTestCases(sorted);
+      }
 
       setGeneratedScripts({});
       setPage(1);
@@ -191,7 +215,7 @@ export default function Dashboard() {
     }
   };
 
-  // --- Manual Test Case Saved ---
+  // --- Manual Test Case Saved (Fixed) ---
   const handleManualSaved = async (savedCase) => {
     const { userId, projectId } = getTargetIds();
     if (!userId) return alert('User not authenticated');
@@ -202,27 +226,54 @@ export default function Dashboard() {
       testCaseId: savedCase.testCaseId || Date.now(),
       projectId,
     };
-    setTestCases((prev) => [enriched, ...(Array.isArray(prev) ? prev : [])]);
-    setGeneratedScripts({});
-    setPage(1); // ✅ reset pagination to show newly added test case
 
-    // ✅ Fetch latest test cases after manual addition
+    // ✅ Add, deduplicate, and sort
+    setTestCases((prev) => {
+      const merged = [...(Array.isArray(prev) ? prev : []), enriched];
+
+      const seen = new Set();
+      const unique = merged
+        .reverse()
+        .filter((tc) => {
+          if (seen.has(tc.testCaseId)) return false;
+          seen.add(tc.testCaseId);
+          return true;
+        })
+        .reverse();
+
+      return unique.sort((a, b) => {
+        const numA = parseInt(a.testCaseId?.split('-')[1] || 0);
+        const numB = parseInt(b.testCaseId?.split('-')[1] || 0);
+        return numB - numA;
+      });
+    });
+
+    setGeneratedScripts({});
+    setPage(1);
+
+    // ✅ Re-fetch latest test cases (for consistency)
     try {
       const { testCases: fetchedCases } = await api.fetchTestCases({
         userId,
         projectId,
       });
-      if (Array.isArray(fetchedCases)) setTestCases(fetchedCases);
+      if (Array.isArray(fetchedCases)) {
+        const sorted = fetchedCases
+          .filter(
+            (tc, i, arr) =>
+              i === arr.findIndex((t) => t.testCaseId === tc.testCaseId)
+          )
+          .sort((a, b) => {
+            const numA = parseInt(a.testCaseId?.split('-')[1] || 0);
+            const numB = parseInt(b.testCaseId?.split('-')[1] || 0);
+            return numB - numA;
+          });
+        setTestCases(sorted);
+      }
     } catch (err) {
       console.error('Error fetching test cases after manual addition:', err);
     }
   };
-  // --- Pagination Fix: Ensure current page is valid after adding/removing test cases ---
-  useEffect(() => {
-    const totalTestCases = (Array.isArray(testCases) ? testCases : []).length;
-    const totalPages = Math.ceil(totalTestCases / casesPerPage);
-    if (page > totalPages) setPage(totalPages || 1);
-  }, [testCases, casesPerPage, page]);
 
   // --- Pagination ---
   const safeTestCases = Array.isArray(testCases) ? testCases : [];

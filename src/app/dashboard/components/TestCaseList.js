@@ -43,9 +43,14 @@ export default function TestCaseList({
           const displayNumber =
             totalTestCases - ((page - 1) * casesPerPage + index);
 
+          // ✅ Generate a unique key using testCaseId + createdAt + index
+          const uniqueKey = `${tc.testCaseId || 'unknown'}-${
+            tc.createdAt || 'noDate'
+          }-${index}`;
+
           return (
             <motion.div
-              key={tc.testCaseId || `${tc.title}-${index}`}
+              key={uniqueKey}
               initial={{ opacity: 0, y: 15 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -15 }}

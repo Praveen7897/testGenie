@@ -100,8 +100,9 @@ export async function POST(req) {
       );
     }
 
-    // Count existing test cases
-    const filter = projectId ? { projectId } : { userId };
+    // ✅ FIX #1: use `null` instead of `$exists: false`
+    const filter = projectId ? { projectId } : { userId, projectId: null };
+
     const previousDocs = await TestCase.find(filter);
     const totalPreviousCases = previousDocs.reduce(
       (sum, doc) =>
@@ -174,7 +175,6 @@ Format with **bold** section titles.
             .match(/\*\*Expected Result:\*\*\s*(.*)/)?.[1]
             ?.trim();
 
-          // 🚫 Skip malformed or incomplete test cases
           if (!title || !expected) return null;
 
           return {
@@ -188,14 +188,14 @@ Format with **bold** section titles.
             flowName,
           };
         })
-        .filter(Boolean); // remove skipped nulls
+        .filter(Boolean);
     }
 
     // Remove duplicates
     const nonDuplicateTestCases = [];
     for (const tc of candidateTestCases) {
       const dup = await TestCase.findOne({
-        ...(projectId ? { projectId } : { userId }),
+        ...(projectId ? { projectId } : { userId, projectId: null }),
         $or: [
           { 'testCases.title': tc.title },
           { 'testCases.expected': tc.expected },
@@ -212,14 +212,15 @@ Format with **bold** section titles.
       });
     }
 
-    // Save to DB (append or create)
+    // ✅ FIX #2: prepend new test cases & use projectId:null safely
     const query = projectId
       ? { projectId, requirement }
-      : { userId, requirement };
+      : { userId, requirement, projectId: null };
+
     let doc = await TestCase.findOne(query);
 
     if (doc) {
-      doc.testCases = doc.testCases.concat(nonDuplicateTestCases);
+      doc.testCases = nonDuplicateTestCases.concat(doc.testCases);
       await doc.save();
     } else {
       await TestCase.create({

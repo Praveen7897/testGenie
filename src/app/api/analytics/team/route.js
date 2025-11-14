@@ -19,8 +19,39 @@ export async function GET(req) {
     const url = new URL(req.url);
     const projectIdFilter = url.searchParams.get('projectId');
 
+    // 🔹 Step 0: If projectId is provided, get its members + owner
+    let allowedUserIds = null;
+    if (projectIdFilter) {
+      const project = await Project.findById(projectIdFilter)
+        .select('ownerId members')
+        .lean();
+
+      if (project) {
+        allowedUserIds = [
+          project.ownerId,
+          ...(project.members || []).map((m) => m.toString()),
+        ];
+      } else {
+        return NextResponse.json(
+          { error: 'Project not found' },
+          { status: 404 }
+        );
+      }
+    }
+
+    const userMatch = allowedUserIds
+      ? {
+          _id: {
+            $in: allowedUserIds.map((id) => new mongoose.Types.ObjectId(id)),
+          },
+        }
+      : {};
+
     const userStats = await User.aggregate([
-      // 🔹 Step 1: Find projects where the user is owner or member
+      // 🔹 Step 1: Filter only relevant users (if projectId provided)
+      { $match: userMatch },
+
+      // 🔹 Step 2: Find projects where user is owner or member
       {
         $lookup: {
           from: 'projects',
@@ -42,7 +73,7 @@ export async function GET(req) {
         },
       },
 
-      // 🔹 Step 2: Collect project IDs this user has access to
+      // 🔹 Step 3: Collect project IDs this user has access to
       {
         $addFields: {
           projectIds: {
@@ -55,7 +86,7 @@ export async function GET(req) {
         },
       },
 
-      // 🔹 Step 3: Lookup all relevant testcases (direct + project-linked)
+      // 🔹 Step 4: Lookup all relevant testcases
       {
         $lookup: {
           from: 'testcases',
@@ -74,7 +105,7 @@ export async function GET(req) {
             },
             { $unwind: '$testCases' },
 
-            // 🔹 Step 4: Join project info for names
+            // 🔹 Step 5: Join project info
             {
               $lookup: {
                 from: 'projects',
@@ -95,7 +126,7 @@ export async function GET(req) {
               },
             },
 
-            // 🔹 Step 5: Group by project
+            // 🔹 Step 6: Group by project
             {
               $group: {
                 _id: {
@@ -121,7 +152,7 @@ export async function GET(req) {
         },
       },
 
-      // 🔹 Step 6: Compute total per user
+      // 🔹 Step 7: Compute totals
       {
         $addFields: {
           aiCases: { $sum: '$projects.aiCases' },

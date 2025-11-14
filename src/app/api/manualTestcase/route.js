@@ -3,7 +3,7 @@ import TestCase from '../../../models/testcase';
 import { NextResponse } from 'next/server';
 import jwt from 'jsonwebtoken';
 
-// --- 🔒 Verify JWT from cookies ---
+// ---------------- Helper: verify JWT ----------------
 function verifyAuthToken(req) {
   const cookieHeader = req.headers.get('cookie');
   if (!cookieHeader) return null;
@@ -20,12 +20,12 @@ function verifyAuthToken(req) {
   }
 }
 
-// --- Helper: generate TC-### ids ---
+// ---------------- Helper: generate TC-### per project ----------------
 function createIncrementalId(index) {
   return `TC-${String(index + 1).padStart(3, '0')}`;
 }
 
-// --- Helper: extract flow name ---
+// ---------------- Helper: extract flow name ----------------
 function extractFlowName(requirement = '', title = '', expected = '') {
   const text = `${requirement} ${title} ${expected}`.toLowerCase().trim();
   if (!text) return 'General Flow';
@@ -73,7 +73,7 @@ function extractFlowName(requirement = '', title = '', expected = '') {
   } Flow`;
 }
 
-// --- 📦 Main POST handler ---
+// ---------------- 📦 Main POST handler ----------------
 export async function POST(req) {
   await dbConnect();
 
@@ -99,15 +99,18 @@ export async function POST(req) {
       );
     }
 
-    const previousDocs = await TestCase.find(
-      projectId ? { projectId } : { userId }
-    );
+    // ✅ Scope filter per project or user
+    const filter = projectId ? { projectId } : { userId, projectId: null };
+
+    // ✅ Count all existing testcases in the same project/user scope
+    const previousDocs = await TestCase.find(filter);
     const totalPreviousCases = previousDocs.reduce(
       (sum, doc) =>
         sum + (Array.isArray(doc.testCases) ? doc.testCases.length : 0),
       0
     );
 
+    // ✅ Prepare new testcase data
     const tcToInsert = {
       testCaseId: createIncrementalId(totalPreviousCases),
       title: testCase.title,
@@ -129,55 +132,48 @@ export async function POST(req) {
       createdAt: new Date(),
       updatedAt: new Date(),
       source: 'manual',
-      userId, // include userId if exists
-      projectId: projectId || null, // include projectId if exists
+      userId,
+      projectId: projectId || null,
     };
 
-    const dup = await TestCase.findOne(
-      projectId
-        ? {
-            projectId,
-            $or: [
-              { 'testCases.title': tcToInsert.title },
-              { 'testCases.expected': tcToInsert.expected },
-            ],
-          }
-        : {
-            userId,
-            $or: [
-              { 'testCases.title': tcToInsert.title },
-              { 'testCases.expected': tcToInsert.expected },
-            ],
-          }
-    );
+    // ✅ Duplicate check per project scope
+    const dup = await TestCase.findOne({
+      ...(projectId ? { projectId } : { userId, projectId: null }),
+      $or: [
+        { 'testCases.title': tcToInsert.title },
+        { 'testCases.expected': tcToInsert.expected },
+      ],
+    });
 
-    if (dup)
+    if (dup) {
       return NextResponse.json(
         { success: false, error: 'Duplicate test case detected' },
         { status: 409 }
       );
+    }
 
+    // ✅ Find doc for the same requirement & scope
     let doc = await TestCase.findOne(
-      projectId ? { projectId, requirement } : { userId, requirement }
+      projectId
+        ? { projectId, requirement }
+        : { userId, projectId: null, requirement }
     );
 
     if (doc) {
-      const currentCount = doc.testCases.length;
-      tcToInsert.testCaseId = createIncrementalId(
-        totalPreviousCases + currentCount
-      );
-      doc.testCases.push(tcToInsert);
+      // ✅ Always insert new testcase on top (like AI route)
+      doc.testCases.unshift(tcToInsert);
       await doc.save();
     } else {
+      // ✅ If no doc for requirement, create a new one
       const newDoc = projectId
         ? { projectId, requirement, testCases: [tcToInsert] }
-        : { userId, requirement, testCases: [tcToInsert] };
+        : { userId, projectId: null, requirement, testCases: [tcToInsert] };
       doc = await TestCase.create(newDoc);
     }
 
     return NextResponse.json({ success: true, testCase: tcToInsert });
   } catch (err) {
-    console.error('manualTestcase error:', err);
+    console.error('❌ manualTestcase error:', err);
     return NextResponse.json(
       {
         success: false,

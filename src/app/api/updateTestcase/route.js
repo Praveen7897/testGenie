@@ -7,7 +7,6 @@ export async function PATCH(req) {
   try {
     await dbConnect();
 
-    // ✅ Extract and verify JWT from cookies
     const token = req.cookies.get('token')?.value;
     if (!token) {
       return NextResponse.json(
@@ -27,8 +26,8 @@ export async function PATCH(req) {
     }
 
     const userId = decoded.userId;
-
     const { testCaseId, updatedTestCase, projectId } = await req.json();
+
     if (!testCaseId || !updatedTestCase) {
       return NextResponse.json(
         { success: false, error: 'Missing data' },
@@ -36,25 +35,47 @@ export async function PATCH(req) {
       );
     }
 
-    // ✅ Build query based on projectId or userId
+    // ✅ Find the correct document
     const query = projectId
-      ? { projectId, 'testCases.testCaseId': testCaseId }
+      ? { userId, projectId, 'testCases.testCaseId': testCaseId }
       : { userId, 'testCases.testCaseId': testCaseId };
 
+    const doc = await TestCase.findOne(query);
+    if (!doc)
+      return NextResponse.json(
+        { success: false, error: 'Test case not found' },
+        { status: 404 }
+      );
+
     // ✅ Update only editable fields
-    const result = await TestCase.updateOne(query, {
-      $set: {
-        'testCases.$.title': updatedTestCase.title,
-        'testCases.$.steps': updatedTestCase.steps,
-        'testCases.$.expected': updatedTestCase.expected,
-        'testCases.$.flowName': updatedTestCase.flowName || '',
-        'testCases.$.updatedAt': new Date(),
-      },
+    const index = doc.testCases.findIndex((tc) => tc.testCaseId === testCaseId);
+    if (index === -1)
+      return NextResponse.json(
+        { success: false, error: 'Test case not found' },
+        { status: 404 }
+      );
+
+    doc.testCases[index] = {
+      ...doc.testCases[index],
+      title: updatedTestCase.title,
+      steps: updatedTestCase.steps,
+      expected: updatedTestCase.expected,
+      flowName: updatedTestCase.flowName || '',
+      updatedAt: new Date(),
+    };
+
+    // ✅ Re-sort to maintain consistent order across edits
+    doc.testCases.sort((a, b) => {
+      const numA = parseInt(a.testCaseId?.split('-')[1] || 0, 10);
+      const numB = parseInt(b.testCaseId?.split('-')[1] || 0, 10);
+      return numA - numB;
     });
+
+    await doc.save();
 
     return NextResponse.json({
       success: true,
-      modifiedCount: result.modifiedCount,
+      modifiedCount: 1,
     });
   } catch (err) {
     console.error('Error updating test case:', err);
