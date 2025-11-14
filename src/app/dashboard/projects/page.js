@@ -9,6 +9,9 @@ export default function ProjectsPage() {
   const [showModal, setShowModal] = useState(false);
   const [loading, setLoading] = useState(true);
 
+  // ⭐ ADDED
+  const [isCreating, setIsCreating] = useState(false);
+
   useEffect(() => {
     loadProjects();
   }, []);
@@ -17,7 +20,7 @@ export default function ProjectsPage() {
     setLoading(true);
     try {
       const res = await fetchProjects();
-      setProjects(res.projects || []); // ✅ Extract projects array
+      setProjects(res.projects || []);
     } catch (err) {
       console.error('❌ Failed to load projects:', err);
       setProjects([]);
@@ -27,14 +30,20 @@ export default function ProjectsPage() {
   }
 
   async function handleCreate() {
+    if (isCreating) return; // ⭐ ADDED: prevent duplicate click
     if (!newProject.name.trim()) return alert('Project name required');
+
+    setIsCreating(true); // ⭐ ADDED: lock button
+
     try {
       await createProject(newProject.name, newProject.description);
       setShowModal(false);
       setNewProject({ name: '', description: '' });
-      loadProjects(); // reload projects
+      loadProjects();
     } catch (err) {
       console.error('❌ Failed to create project:', err);
+    } finally {
+      setIsCreating(false); // ⭐ ADDED: unlock button after API
     }
   }
 
@@ -56,7 +65,6 @@ export default function ProjectsPage() {
         Projects
       </motion.h1>
 
-      {/* New Project Button */}
       <div className="flex justify-end mb-6">
         <motion.button
           className="flex items-center gap-2 bg-blue-600 text-white px-5 py-2 rounded-xl hover:bg-blue-700 shadow-md transition"
@@ -74,7 +82,6 @@ export default function ProjectsPage() {
         </motion.button>
       </div>
 
-      {/* Project Grid */}
       {loading ? (
         <div className="text-center text-gray-400">Loading projects...</div>
       ) : Array.isArray(projects) && projects.length > 0 ? (
@@ -175,11 +182,18 @@ export default function ProjectsPage() {
                 >
                   Cancel
                 </button>
+
+                {/* ⭐ UPDATED BUTTON */}
                 <button
-                  className="bg-blue-600 text-white px-5 py-2 rounded-xl hover:bg-blue-700 transition"
+                  className={`px-5 py-2 rounded-xl text-white transition ${
+                    isCreating
+                      ? 'bg-gray-400 cursor-not-allowed'
+                      : 'bg-blue-600 hover:bg-blue-700'
+                  }`}
                   onClick={handleCreate}
+                  disabled={isCreating}
                 >
-                  Create
+                  {isCreating ? 'Creating…' : 'Create'}
                 </button>
               </div>
             </motion.div>

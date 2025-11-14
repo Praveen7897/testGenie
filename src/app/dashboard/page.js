@@ -5,6 +5,8 @@ import { useRouter } from 'next/navigation';
 import RequirementInput from './components/RequirementInput';
 import TestCaseList from './components/TestCaseList';
 import ManualTestCaseModal from './components/ManualTestcaseModal';
+import ProjectSelector from './components/ProjectSelector';
+import Pagination from './components/Pagination';
 import * as api from '../../lib/api';
 import { useDashboard } from './DashboardContext';
 
@@ -29,17 +31,18 @@ export default function Dashboard() {
     userId,
   } = useDashboard();
 
+  // --- Helper to get user/project IDs ---
+  const getTargetIds = () => ({
+    userId,
+    projectId: currentProject?._id || null,
+  });
+
   // --- Authentication redirect ---
   useEffect(() => {
     if (userId === undefined) return;
     const storedEmail = localStorage.getItem('userEmail');
     if (!userId && !storedEmail) router.push('/');
   }, [router, userId]);
-
-  const getTargetIds = () => ({
-    userId,
-    projectId: currentProject?._id || null,
-  });
 
   // --- Restore project selection on mount ---
   useEffect(() => {
@@ -52,7 +55,7 @@ export default function Dashboard() {
     }
   }, [projects, currentProject]);
 
-  // --- Project switch handler ---
+  // --- Handle project change ---
   const handleProjectChange = async (projectId) => {
     const selected = projects.find((p) => p._id === projectId);
     setCurrentProject(selected || null);
@@ -61,51 +64,12 @@ export default function Dashboard() {
     setGeneratedScripts({});
     setPage(1);
 
-    if (userId) {
-      try {
-        const { testCases: fetchedCases } = await api.fetchTestCases({
-          userId,
-          projectId: projectId || null,
-        });
-        if (Array.isArray(fetchedCases)) {
-          const sorted = fetchedCases
-            .filter(
-              (tc, i, arr) =>
-                i === arr.findIndex((t) => t.testCaseId === tc.testCaseId)
-            )
-            .sort((a, b) => {
-              const numA = parseInt(a.testCaseId?.split('-')[1] || 0);
-              const numB = parseInt(b.testCaseId?.split('-')[1] || 0);
-              return numB - numA;
-            });
-          setTestCases(sorted);
-        }
-      } catch (err) {
-        console.error('Error fetching test cases for project switch:', err);
-      }
-    }
-  };
-
-  // --- Generate AI Test Cases ---
-  const generateAITestCases = async () => {
-    if (!input) return alert('Please enter a requirement');
-    const { userId, projectId } = getTargetIds();
-    if (!userId) return alert('User not authenticated');
-
-    setLoading(true);
+    if (!userId) return;
     try {
-      await api.generateTestCases({
-        requirement: input,
-        userId,
-        projectId,
-      });
-
-      // Fetch latest test cases after AI generation
       const { testCases: fetchedCases } = await api.fetchTestCases({
         userId,
         projectId,
       });
-
       if (Array.isArray(fetchedCases)) {
         const sorted = fetchedCases
           .filter(
@@ -119,6 +83,39 @@ export default function Dashboard() {
           });
         setTestCases(sorted);
       }
+    } catch (err) {
+      console.error('Error fetching test cases for project switch:', err);
+    }
+  };
+
+  // --- Generate AI Test Cases ---
+  const generateAITestCases = async () => {
+    if (!input) return alert('Please enter a requirement');
+    const { userId, projectId } = getTargetIds();
+    if (!userId) return alert('User not authenticated');
+
+    setLoading(true);
+    try {
+      await api.generateTestCases({ requirement: input, userId, projectId });
+
+      // Fetch latest test cases
+      const { testCases: fetchedCases } = await api.fetchTestCases({
+        userId,
+        projectId,
+      });
+      if (Array.isArray(fetchedCases)) {
+        const sorted = fetchedCases
+          .filter(
+            (tc, i, arr) =>
+              i === arr.findIndex((t) => t.testCaseId === tc.testCaseId)
+          )
+          .sort(
+            (a, b) =>
+              parseInt(b.testCaseId?.split('-')[1] || 0) -
+              parseInt(a.testCaseId?.split('-')[1] || 0)
+          );
+        setTestCases(sorted);
+      }
 
       setGeneratedScripts({});
       setPage(1);
@@ -130,7 +127,7 @@ export default function Dashboard() {
     }
   };
 
-  // --- Delete All Test Cases ---
+  // --- Delete all test cases ---
   const deleteAllTestCases = async () => {
     const { userId, projectId } = getTargetIds();
     if (!userId) return alert('User not authenticated');
@@ -146,7 +143,7 @@ export default function Dashboard() {
     }
   };
 
-  // --- Delete Single Test Case ---
+  // --- Delete single test case ---
   const deleteSingleTestCase = async (id) => {
     const { userId, projectId } = getTargetIds();
     if (!userId) return alert('User not authenticated');
@@ -176,13 +173,21 @@ export default function Dashboard() {
     const { userId, projectId } = getTargetIds();
     if (!userId) return alert('User not authenticated');
 
+    if (!tc.testCaseId) {
+      console.error('Cannot save: testCaseId is missing', tc);
+      return alert('Cannot save test case: missing ID');
+    }
+
     try {
       const res = await api.updateTestCase({ testCase: tc, userId, projectId });
-      alert(
-        res.success ? '✅ Test case saved!' : '❌ Failed to save test case'
-      );
+      if (res.success) {
+        alert('✅ Test case saved!');
+      } else {
+        alert('❌ Failed to save test case: ' + (res.error || 'Unknown error'));
+      }
     } catch (err) {
       console.error('Error saving test case:', err);
+      alert('❌ Error saving test case: ' + err.message);
     }
   };
 
@@ -215,7 +220,7 @@ export default function Dashboard() {
     }
   };
 
-  // --- Manual Test Case Saved (Fixed) ---
+  // --- Manual Test Case Saved ---
   const handleManualSaved = async (savedCase) => {
     const { userId, projectId } = getTargetIds();
     if (!userId) return alert('User not authenticated');
@@ -227,7 +232,6 @@ export default function Dashboard() {
       projectId,
     };
 
-    // ✅ Add, deduplicate, and sort
     setTestCases((prev) => {
       const merged = [...(Array.isArray(prev) ? prev : []), enriched];
 
@@ -241,17 +245,17 @@ export default function Dashboard() {
         })
         .reverse();
 
-      return unique.sort((a, b) => {
-        const numA = parseInt(a.testCaseId?.split('-')[1] || 0);
-        const numB = parseInt(b.testCaseId?.split('-')[1] || 0);
-        return numB - numA;
-      });
+      return unique.sort(
+        (a, b) =>
+          parseInt(b.testCaseId?.split('-')[1] || 0) -
+          parseInt(a.testCaseId?.split('-')[1] || 0)
+      );
     });
 
     setGeneratedScripts({});
     setPage(1);
 
-    // ✅ Re-fetch latest test cases (for consistency)
+    // Re-fetch latest test cases
     try {
       const { testCases: fetchedCases } = await api.fetchTestCases({
         userId,
@@ -263,11 +267,11 @@ export default function Dashboard() {
             (tc, i, arr) =>
               i === arr.findIndex((t) => t.testCaseId === tc.testCaseId)
           )
-          .sort((a, b) => {
-            const numA = parseInt(a.testCaseId?.split('-')[1] || 0);
-            const numB = parseInt(b.testCaseId?.split('-')[1] || 0);
-            return numB - numA;
-          });
+          .sort(
+            (a, b) =>
+              parseInt(b.testCaseId?.split('-')[1] || 0) -
+              parseInt(a.testCaseId?.split('-')[1] || 0)
+          );
         setTestCases(sorted);
       }
     } catch (err) {
@@ -275,7 +279,7 @@ export default function Dashboard() {
     }
   };
 
-  // --- Pagination ---
+  // --- Pagination calculation ---
   const safeTestCases = Array.isArray(testCases) ? testCases : [];
   const totalTestCases = safeTestCases.length;
   const totalPages = Math.ceil(totalTestCases / casesPerPage);
@@ -291,27 +295,11 @@ export default function Dashboard() {
       {/* Top Section */}
       <div className="sticky top-0 z-20 bg-gray-50 border-b border-gray-200">
         <div className="w-full max-w-3xl mx-auto py-4 px-4 space-y-2">
-          {projects?.length > 0 && (
-            <div className="flex flex-col">
-              <label className="text-sm font-medium text-gray-600 mb-1">
-                Select Project
-              </label>
-
-              <select
-                className="border rounded-lg p-2 w-full mb-2"
-                value={currentProject?._id || ''}
-                onChange={(e) => handleProjectChange(e.target.value)}
-              >
-                <option value="">Independent / No Project</option>
-                {projects.map((p) => (
-                  <option key={p._id} value={p._id}>
-                    {p.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-          )}
-
+          <ProjectSelector
+            projects={projects}
+            currentProject={currentProject}
+            onChange={handleProjectChange}
+          />
           <RequirementInput
             input={input}
             setInput={setInput}
@@ -345,25 +333,11 @@ export default function Dashboard() {
       </div>
 
       {/* Pagination */}
-      {totalPages > 1 && (
-        <div className="fixed bottom-0 left-60 right-0 bg-white/80 backdrop-blur-sm border-t border-gray-200 py-3 flex justify-center items-center gap-4 z-30">
-          <button
-            onClick={() => setPage((p) => Math.max(p - 1, 1))}
-            disabled={currentPage === 1}
-          >
-            Prev
-          </button>
-          <span>
-            Page {currentPage} of {totalPages}
-          </span>
-          <button
-            onClick={() => setPage((p) => Math.min(p + 1, totalPages))}
-            disabled={currentPage === totalPages}
-          >
-            Next
-          </button>
-        </div>
-      )}
+      <Pagination
+        page={currentPage}
+        totalPages={totalPages}
+        onPageChange={setPage}
+      />
 
       {/* Manual Modal */}
       {manualOpen && (
