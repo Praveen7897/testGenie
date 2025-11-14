@@ -8,6 +8,7 @@ export default function ProjectsPage() {
   const [newProject, setNewProject] = useState({ name: '', description: '' });
   const [showModal, setShowModal] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [submitting, setSubmitting] = useState(false); // ✅ prevent duplicate clicks
 
   useEffect(() => {
     loadProjects();
@@ -17,7 +18,7 @@ export default function ProjectsPage() {
     setLoading(true);
     try {
       const res = await fetchProjects();
-      setProjects(res.projects || []); // ✅ Extract projects array
+      setProjects(res.projects || []);
     } catch (err) {
       console.error('❌ Failed to load projects:', err);
       setProjects([]);
@@ -27,14 +28,25 @@ export default function ProjectsPage() {
   }
 
   async function handleCreate() {
-    if (!newProject.name.trim()) return alert('Project name required');
+    if (submitting) return; // ⛔ Prevent duplicate clicking
+
+    if (!newProject.name.trim()) {
+      alert('Project name required');
+      return;
+    }
+
     try {
+      setSubmitting(true); // 🔒 Lock button
+
       await createProject(newProject.name, newProject.description);
+
       setShowModal(false);
       setNewProject({ name: '', description: '' });
-      loadProjects(); // reload projects
+      await loadProjects();
     } catch (err) {
       console.error('❌ Failed to create project:', err);
+    } finally {
+      setSubmitting(false); // 🔓 Unlock
     }
   }
 
@@ -168,18 +180,27 @@ export default function ProjectsPage() {
                   setNewProject({ ...newProject, description: e.target.value })
                 }
               />
+
               <div className="flex justify-end gap-3 mt-2">
                 <button
                   className="px-4 py-2 rounded-xl border hover:bg-gray-50"
                   onClick={() => setShowModal(false)}
+                  disabled={submitting}
                 >
                   Cancel
                 </button>
+
                 <button
-                  className="bg-blue-600 text-white px-5 py-2 rounded-xl hover:bg-blue-700 transition"
+                  className={`bg-blue-600 text-white px-5 py-2 rounded-xl transition 
+                    ${
+                      submitting
+                        ? 'opacity-60 cursor-not-allowed'
+                        : 'hover:bg-blue-700'
+                    }`}
                   onClick={handleCreate}
+                  disabled={submitting}
                 >
-                  Create
+                  {submitting ? 'Creating...' : 'Create'}
                 </button>
               </div>
             </motion.div>
