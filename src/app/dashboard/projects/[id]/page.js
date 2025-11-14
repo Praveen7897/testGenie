@@ -14,22 +14,21 @@ export default function ProjectDetail() {
   const [currentUser, setCurrentUser] = useState(null);
   const [loading, setLoading] = useState(true);
 
-  // Editing states
   const [isEditing, setIsEditing] = useState(false);
   const [editData, setEditData] = useState({ name: '', description: '' });
 
-  // Load project + user on mount only
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+  // ⭐ FIX: load on mount
   useEffect(() => {
     loadCurrentUser();
     loadProject();
   }, []);
 
+  // ⭐ FIX: ensure editData updates AFTER project loads
   useEffect(() => {
     if (project) {
       setEditData({
-        name: project.name,
-        description: project.description || '',
+        name: project?.name || '',
+        description: project?.description || '',
       });
     }
   }, [project]);
@@ -37,7 +36,7 @@ export default function ProjectDetail() {
   async function loadCurrentUser() {
     try {
       const data = await fetchWithAuth('/api/me');
-      setCurrentUser(data.user);
+      setCurrentUser(data?.user || null);
     } catch (err) {
       console.error('❌ Failed to load current user:', err);
     }
@@ -47,7 +46,7 @@ export default function ProjectDetail() {
     setLoading(true);
     try {
       const data = await fetchWithAuth(`/api/projects/${id}`);
-      setProject(data);
+      setProject(data || null);
     } catch (err) {
       console.error('❌ Failed to load project:', err);
       setProject(null);
@@ -67,7 +66,11 @@ export default function ProjectDetail() {
       });
 
       const existingMemberEmails = project.members?.map((m) => m.email) || [];
-      const filteredUsers = Object.values(data).filter(
+
+      // ⭐ FIX: prevent undefined data
+      const userList = Object.values(data || {});
+
+      const filteredUsers = userList.filter(
         (email) =>
           email !== currentUser.email && !existingMemberEmails.includes(email)
       );
@@ -78,13 +81,13 @@ export default function ProjectDetail() {
     }
   }
 
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => {
     loadUsers();
   }, [project, currentUser]);
 
   async function handleAddMember() {
     if (!memberEmail) return alert('Please select a user');
+
     try {
       await fetchWithAuth('/api/projects/addMember', {
         method: 'POST',
@@ -100,6 +103,7 @@ export default function ProjectDetail() {
 
   async function handleRemoveMember(email) {
     if (!confirm(`Remove ${email} from project?`)) return;
+
     try {
       await fetchWithAuth('/api/projects/removeMember', {
         method: 'POST',
@@ -114,8 +118,13 @@ export default function ProjectDetail() {
 
   async function handleDelete() {
     if (!confirm('Delete this project?')) return;
-    await fetchWithAuth(`/api/projects/${id}`, { method: 'DELETE' });
-    router.push('/dashboard/projects');
+
+    try {
+      await fetchWithAuth(`/api/projects/${id}`, { method: 'DELETE' });
+      router.push('/dashboard/projects');
+    } catch (err) {
+      console.error('❌ Failed to delete:', err);
+    }
   }
 
   async function handleSaveEdit() {
@@ -132,6 +141,9 @@ export default function ProjectDetail() {
     }
   }
 
+  // ------------------------------------------------------------------------------------
+  // ⭐ FIX: Loading + Access handling
+  // ------------------------------------------------------------------------------------
   if (loading)
     return (
       <div className="p-6 text-center text-gray-400 animate-pulse">
@@ -146,10 +158,8 @@ export default function ProjectDetail() {
       </div>
     );
 
-  const isOwner =
-    project?.ownerId &&
-    currentUser?.userId &&
-    project.ownerId.toString() === currentUser.userId.toString();
+  // ⭐ FIX: ownerId MAY BE string or object
+  const isOwner = String(project?.ownerId) === String(currentUser?.userId);
 
   return (
     <div className="p-6 max-w-4xl mx-auto space-y-8">
@@ -225,7 +235,7 @@ export default function ProjectDetail() {
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
         >
-          {project.description || 'No description provided.'}
+          {project?.description || 'No description provided.'}
         </motion.p>
       )}
 

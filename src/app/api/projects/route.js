@@ -1,5 +1,6 @@
 import dbConnect from '@/lib/mongoose';
 import Project from '../../../models/Project';
+import User from '@/models/User';
 import { cookies } from 'next/headers';
 import { verifyToken } from '@/lib/auth';
 

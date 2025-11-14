@@ -13,8 +13,15 @@ export default function LoginPage() {
   const [loginLoading, setLoginLoading] = useState(false);
   const [signupLoading, setSignupLoading] = useState(false);
 
+  // --- Email validation ---
+  const isValidEmail = (email) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+  const emailValid = email ? isValidEmail(email) : true; // true if empty
+
   const handleLogin = async () => {
     if (!email || !password) return alert('Please enter email and password');
+    if (!isValidEmail(email))
+      return alert('Please enter a valid email address');
+
     setLoginLoading(true);
     try {
       const data = await api.loginUser(email, password);
@@ -35,6 +42,9 @@ export default function LoginPage() {
 
   const handleSignup = async () => {
     if (!email || !password) return alert('Please enter email and password');
+    if (!isValidEmail(email))
+      return alert('Please enter a valid email address');
+
     setSignupLoading(true);
     try {
       const data = await api.signupUser(email, password);
@@ -58,7 +68,7 @@ export default function LoginPage() {
         transition={{ duration: 0.6 }}
         className="bg-white/90 backdrop-blur-xl p-8 rounded-2xl shadow-2xl w-full max-w-md border border-gray-200"
       >
-        {/* ✅ Larger logo inline with text and centered */}
+        {/* Logo */}
         <motion.div
           initial={{ opacity: 0, scale: 0.95 }}
           animate={{ opacity: 1, scale: 1 }}
@@ -74,7 +84,6 @@ export default function LoginPage() {
               priority
             />
           </div>
-
           <div className="flex flex-col justify-center text-left">
             <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight text-gray-900 flex items-center space-x-1">
               <span>Test Genie</span>
@@ -86,16 +95,30 @@ export default function LoginPage() {
           </div>
         </motion.div>
 
-        {/* ✅ Form section */}
+        {/* Form */}
         <div className="space-y-4">
-          <input
-            type="email"
-            placeholder="Enter your email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            className="w-full p-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 transition"
-          />
+          {/* Email Input */}
+          <div className="flex flex-col">
+            <input
+              type="email"
+              placeholder="Enter your email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              className={`w-full p-3 border rounded-lg focus:outline-none focus:ring-2 transition
+                ${
+                  emailValid
+                    ? 'border-gray-300 focus:ring-indigo-500'
+                    : 'border-red-500 focus:ring-red-400'
+                }`}
+            />
+            {!emailValid && (
+              <span className="text-red-500 text-sm mt-1">
+                Please enter a valid email address
+              </span>
+            )}
+          </div>
 
+          {/* Password Input */}
           <input
             type="password"
             placeholder="Enter your password"
@@ -104,6 +127,7 @@ export default function LoginPage() {
             className="w-full p-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 transition"
           />
 
+          {/* Buttons */}
           <div className="flex space-x-4 mt-4">
             <motion.button
               whileHover={{ scale: 1.03 }}

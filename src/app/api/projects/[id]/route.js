@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import dbConnect from '@/lib/mongoose';
 import Project from '@/models/Project';
+import User from '@/models/User';
 import { cookies } from 'next/headers';
 import { verifyToken } from '@/lib/auth';
 
@@ -20,6 +21,19 @@ export async function GET(req, { params }) {
 
   if (!project)
     return NextResponse.json({ error: 'Project not found' }, { status: 404 });
+
+  // ----------- FIX: consistent access check -----------
+  const isOwner = project.ownerId.toString() === decoded.userId;
+  const isMember = project.members
+    .map((m) => m._id.toString())
+    .includes(decoded.userId);
+
+  if (!isOwner && !isMember) {
+    return NextResponse.json(
+      { error: "You don't have access to this project" },
+      { status: 403 }
+    );
+  }
 
   return NextResponse.json(project);
 }
