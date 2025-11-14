@@ -2,22 +2,25 @@
 
 // ✅ Utility to handle fetch with credentials
 export async function fetchWithAuth(url, options = {}) {
+  const res = await fetch(url, {
+    ...options,
+    credentials: 'include', // send cookies (JWT)
+  });
+
+  let data;
   try {
-    const res = await fetch(url, {
-      ...options,
-      credentials: 'include', // send cookies (JWT)
-    });
-
-    if (!res.ok) {
-      console.error(`❌ API Error: ${res.status} ${res.statusText} for ${url}`);
-      throw new Error(`Request failed with status ${res.status}`);
-    }
-
-    return res.json();
-  } catch (err) {
-    console.error('❌ fetchWithAuth failed:', err);
-    throw err;
+    data = await res.json();
+  } catch (e) {
+    data = null;
   }
+
+  if (!res.ok) {
+    // Throw the backend error message if available
+    const message = data?.error || `Request failed with status ${res.status}`;
+    throw new Error(message);
+  }
+
+  return data;
 }
 
 // ------------------------------

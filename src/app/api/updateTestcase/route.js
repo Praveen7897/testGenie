@@ -3,24 +3,77 @@ import dbConnect from '../../../lib/mongoose';
 import TestCase from '../../../models/testcase';
 import jwt from 'jsonwebtoken';
 
+// ---------------- Helper: verify JWT ----------------
+function verifyAuthToken(req) {
+  const cookieHeader = req.headers.get('cookie');
+  if (!cookieHeader) return null;
+
+  const match = cookieHeader.match(/token=([^;]+)/);
+  if (!match) return null;
+
+  try {
+    const decoded = jwt.verify(match[1], process.env.JWT_SECRET);
+    return decoded;
+  } catch (err) {
+    console.error('Invalid or expired token:', err);
+    return null;
+  }
+}
+
+// ---------------- Helper: extract flow name ----------------
+function extractFlowName(requirement = '', title = '', expected = '') {
+  const text = `${requirement} ${title} ${expected}`.toLowerCase().trim();
+  if (!text) return 'General Flow';
+
+  const keywords = [
+    'login',
+    'signup',
+    'checkout',
+    'payment',
+    'cart',
+    'reset password',
+    'profile',
+    'search',
+    'logout',
+    'upload',
+    'download',
+    'subscribe',
+    'purchase',
+    'order',
+  ];
+
+  for (const kw of keywords) {
+    if (text.includes(kw)) {
+      const name = kw
+        .split(' ')
+        .map((w) => w[0].toUpperCase() + w.slice(1))
+        .join(' ');
+      return name.includes('Flow') ? name : `${name} Flow`;
+    }
+  }
+
+  const words = (requirement || title || expected)
+    .replace(/[^a-zA-Z0-9\s]/g, ' ')
+    .split(/\s+/)
+    .filter((w) => w.length > 2);
+
+  if (!words.length) return 'General Flow';
+  if (words.length === 1)
+    return `${words[0][0].toUpperCase() + words[0].slice(1)} Flow`;
+  return `${words[0][0].toUpperCase() + words[0].slice(1)} ${
+    words[1][0].toUpperCase() + words[1].slice(1)
+  } Flow`;
+}
+
+// ---------------- Main PATCH handler ----------------
 export async function PATCH(req) {
   try {
     await dbConnect();
 
-    const token = req.cookies.get('token')?.value;
-    if (!token) {
+    const decoded = verifyAuthToken(req);
+    if (!decoded) {
       return NextResponse.json(
-        { success: false, error: 'Unauthorized: Missing token' },
-        { status: 401 }
-      );
-    }
-
-    let decoded;
-    try {
-      decoded = jwt.verify(token, process.env.JWT_SECRET);
-    } catch (err) {
-      return NextResponse.json(
-        { success: false, error: 'Unauthorized: Invalid token' },
+        { success: false, error: 'Unauthorized' },
         { status: 401 }
       );
     }
@@ -35,36 +88,48 @@ export async function PATCH(req) {
       );
     }
 
-    // ✅ Find the correct document
+    // ✅ Find the correct document based on project or user scope
     const query = projectId
-      ? { userId, projectId, 'testCases.testCaseId': testCaseId }
-      : { userId, 'testCases.testCaseId': testCaseId };
+      ? { projectId, 'testCases.testCaseId': testCaseId }
+      : { userId, projectId: null, 'testCases.testCaseId': testCaseId };
 
     const doc = await TestCase.findOne(query);
-    if (!doc)
+    if (!doc) {
       return NextResponse.json(
         { success: false, error: 'Test case not found' },
         { status: 404 }
       );
+    }
 
-    // ✅ Update only editable fields
+    // ✅ Find index of the test case
     const index = doc.testCases.findIndex((tc) => tc.testCaseId === testCaseId);
-    if (index === -1)
+    if (index === -1) {
       return NextResponse.json(
         { success: false, error: 'Test case not found' },
         { status: 404 }
       );
+    }
 
-    doc.testCases[index] = {
-      ...doc.testCases[index],
-      title: updatedTestCase.title,
-      steps: updatedTestCase.steps,
-      expected: updatedTestCase.expected,
-      flowName: updatedTestCase.flowName || '',
-      updatedAt: new Date(),
-    };
+    // ✅ Mutate only editable fields to avoid validation errors
+    const tc = doc.testCases[index];
 
-    // ✅ Re-sort to maintain consistent order across edits
+    if (!tc.testCaseId) tc.testCaseId = testCaseId; // safety check
+    if (updatedTestCase.title !== undefined) tc.title = updatedTestCase.title;
+    if (updatedTestCase.steps !== undefined) tc.steps = updatedTestCase.steps;
+    if (updatedTestCase.expected !== undefined)
+      tc.expected = updatedTestCase.expected;
+    if (updatedTestCase.flowName !== undefined)
+      tc.flowName = updatedTestCase.flowName;
+    if (updatedTestCase.objective !== undefined)
+      tc.objective = updatedTestCase.objective;
+    if (updatedTestCase.preconditions !== undefined)
+      tc.preconditions = updatedTestCase.preconditions;
+    if (updatedTestCase.script !== undefined)
+      tc.script = updatedTestCase.script;
+
+    tc.updatedAt = new Date();
+
+    // ✅ Optionally, re-sort test cases based on testCaseId
     doc.testCases.sort((a, b) => {
       const numA = parseInt(a.testCaseId?.split('-')[1] || 0, 10);
       const numB = parseInt(b.testCaseId?.split('-')[1] || 0, 10);
@@ -73,14 +138,11 @@ export async function PATCH(req) {
 
     await doc.save();
 
-    return NextResponse.json({
-      success: true,
-      modifiedCount: 1,
-    });
+    return NextResponse.json({ success: true, testCase: tc });
   } catch (err) {
     console.error('Error updating test case:', err);
     return NextResponse.json(
-      { success: false, error: 'Failed to update test case' },
+      { success: false, error: err.message || 'Failed to update test case' },
       { status: 500 }
     );
   }

@@ -17,13 +17,12 @@ export default function ProjectDetail() {
   const [isEditing, setIsEditing] = useState(false);
   const [editData, setEditData] = useState({ name: '', description: '' });
 
-  // ⭐ FIX: load on mount
+  // ---------------- Load project & current user on mount ----------------
   useEffect(() => {
     loadCurrentUser();
     loadProject();
   }, []);
 
-  // ⭐ FIX: ensure editData updates AFTER project loads
   useEffect(() => {
     if (project) {
       setEditData({
@@ -66,15 +65,11 @@ export default function ProjectDetail() {
       });
 
       const existingMemberEmails = project.members?.map((m) => m.email) || [];
-
-      // ⭐ FIX: prevent undefined data
       const userList = Object.values(data || {});
-
       const filteredUsers = userList.filter(
         (email) =>
           email !== currentUser.email && !existingMemberEmails.includes(email)
       );
-
       setAllUsers(filteredUsers);
     } catch (err) {
       console.error('❌ Failed to load users:', err);
@@ -85,6 +80,7 @@ export default function ProjectDetail() {
     loadUsers();
   }, [project, currentUser]);
 
+  // ---------------- Member Management ----------------
   async function handleAddMember() {
     if (!memberEmail) return alert('Please select a user');
 
@@ -116,17 +112,25 @@ export default function ProjectDetail() {
     }
   }
 
+  // ---------------- Delete Project ----------------
   async function handleDelete() {
     if (!confirm('Delete this project?')) return;
 
     try {
       await fetchWithAuth(`/api/projects/${id}`, { method: 'DELETE' });
+      alert('Project deleted successfully.');
       router.push('/dashboard/projects');
     } catch (err) {
-      console.error('❌ Failed to delete:', err);
+      // ✅ Friendly message for linked test cases
+      const msg = err.message?.includes('400')
+        ? '❗ Cannot delete this project because it has test cases linked. Please delete all test cases first.'
+        : err.message || '❌ Failed to delete project.';
+
+      alert(msg);
     }
   }
 
+  // ---------------- Save edits ----------------
   async function handleSaveEdit() {
     try {
       await fetchWithAuth(`/api/projects/${id}`, {
@@ -141,9 +145,7 @@ export default function ProjectDetail() {
     }
   }
 
-  // ------------------------------------------------------------------------------------
-  // ⭐ FIX: Loading + Access handling
-  // ------------------------------------------------------------------------------------
+  // ---------------- Render ----------------
   if (loading)
     return (
       <div className="p-6 text-center text-gray-400 animate-pulse">
@@ -158,7 +160,6 @@ export default function ProjectDetail() {
       </div>
     );
 
-  // ⭐ FIX: ownerId MAY BE string or object
   const isOwner = String(project?.ownerId) === String(currentUser?.userId);
 
   return (
@@ -242,7 +243,6 @@ export default function ProjectDetail() {
       {/* Members Section */}
       <div className="bg-white border border-gray-100 rounded-2xl shadow-sm p-6 space-y-4">
         <h2 className="text-xl font-semibold text-gray-800">Members</h2>
-
         <ul className="space-y-2">
           <AnimatePresence>
             {project.members?.map((m) => (

@@ -10,6 +10,9 @@ export default function ProjectsPage() {
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false); // ✅ prevent duplicate clicks
 
+  // ⭐ ADDED
+  const [isCreating, setIsCreating] = useState(false);
+
   useEffect(() => {
     loadProjects();
   }, []);
@@ -68,7 +71,6 @@ export default function ProjectsPage() {
         Projects
       </motion.h1>
 
-      {/* New Project Button */}
       <div className="flex justify-end mb-6">
         <motion.button
           className="flex items-center gap-2 bg-blue-600 text-white px-5 py-2 rounded-xl hover:bg-blue-700 shadow-md transition"
@@ -86,7 +88,6 @@ export default function ProjectsPage() {
         </motion.button>
       </div>
 
-      {/* Project Grid */}
       {loading ? (
         <div className="text-center text-gray-400">Loading projects...</div>
       ) : Array.isArray(projects) && projects.length > 0 ? (
