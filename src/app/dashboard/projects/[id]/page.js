@@ -19,9 +19,24 @@ export default function ProjectDetail() {
 
   // ---------------- Load project & current user on mount ----------------
   useEffect(() => {
-    loadCurrentUser();
-    loadProject();
-  }, []);
+    async function loadData() {
+      setLoading(true);
+      try {
+        const [userData, projectData] = await Promise.all([
+          fetchWithAuth('/api/me'),
+          fetchWithAuth(`/api/projects/${id}`),
+        ]);
+        setCurrentUser(userData?.user || null);
+        setProject(projectData || null);
+      } catch (err) {
+        console.error('❌ Failed to load project or user:', err);
+        setProject(null);
+      } finally {
+        setLoading(false);
+      }
+    }
+    loadData();
+  }, [id]);
 
   useEffect(() => {
     if (project) {
@@ -32,57 +47,43 @@ export default function ProjectDetail() {
     }
   }, [project]);
 
-  async function loadCurrentUser() {
-    try {
-      const data = await fetchWithAuth('/api/me');
-      setCurrentUser(data?.user || null);
-    } catch (err) {
-      console.error('❌ Failed to load current user:', err);
-    }
-  }
-
-  async function loadProject() {
-    setLoading(true);
-    try {
-      const data = await fetchWithAuth(`/api/projects/${id}`);
-      setProject(data || null);
-    } catch (err) {
-      console.error('❌ Failed to load project:', err);
-      setProject(null);
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  async function loadUsers() {
-    if (!project || !currentUser) return;
-
-    try {
-      const data = await fetchWithAuth('/api/users/getEmails', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ userIds: [] }),
-      });
-
-      const existingMemberEmails = project.members?.map((m) => m.email) || [];
-      const userList = Object.values(data || {});
-      const filteredUsers = userList.filter(
-        (email) =>
-          email !== currentUser.email && !existingMemberEmails.includes(email)
-      );
-      setAllUsers(filteredUsers);
-    } catch (err) {
-      console.error('❌ Failed to load users:', err);
-    }
-  }
-
+  // ---------------- Load all users once ----------------
   useEffect(() => {
+    async function loadUsers() {
+      if (!currentUser || allUsers.length > 0) return;
+
+      try {
+        const data = await fetchWithAuth('/api/users/getEmails', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ userIds: [] }),
+        });
+
+        const existingMemberEmails =
+          project?.members?.map((m) => m.email) || [];
+        const userList = Object.values(data || {}).filter(
+          (email) =>
+            email !== currentUser.email && !existingMemberEmails.includes(email)
+        );
+        setAllUsers(userList);
+      } catch (err) {
+        console.error('❌ Failed to load users:', err);
+      }
+    }
+
     loadUsers();
-  }, [project, currentUser]);
+  }, [currentUser, project, allUsers.length]);
 
   // ---------------- Member Management ----------------
   async function handleAddMember() {
     if (!memberEmail) return alert('Please select a user');
+
+    // Optimistic UI update
+    setProject((prev) => ({
+      ...prev,
+      members: [...prev.members, { email: memberEmail }],
+    }));
+    setMemberEmail('');
 
     try {
       await fetchWithAuth('/api/projects/addMember', {
@@ -90,15 +91,25 @@ export default function ProjectDetail() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ projectId: id, memberEmail }),
       });
-      setMemberEmail('');
-      loadProject();
     } catch (err) {
       console.error('❌ Failed to add member:', err);
+      // Rollback
+      setProject((prev) => ({
+        ...prev,
+        members: prev.members.filter((m) => m.email !== memberEmail),
+      }));
     }
   }
 
   async function handleRemoveMember(email) {
     if (!confirm(`Remove ${email} from project?`)) return;
+
+    // Optimistic UI update
+    const originalMembers = project.members;
+    setProject((prev) => ({
+      ...prev,
+      members: prev.members.filter((m) => m.email !== email),
+    }));
 
     try {
       await fetchWithAuth('/api/projects/removeMember', {
@@ -106,9 +117,10 @@ export default function ProjectDetail() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ projectId: id, memberEmail: email }),
       });
-      loadProject();
     } catch (err) {
       console.error('❌ Failed to remove member:', err);
+      // Rollback
+      setProject((prev) => ({ ...prev, members: originalMembers }));
     }
   }
 
@@ -121,11 +133,9 @@ export default function ProjectDetail() {
       alert('Project deleted successfully.');
       router.push('/dashboard/projects');
     } catch (err) {
-      // ✅ Friendly message for linked test cases
       const msg = err.message?.includes('400')
         ? '❗ Cannot delete this project because it has test cases linked. Please delete all test cases first.'
         : err.message || '❌ Failed to delete project.';
-
       alert(msg);
     }
   }
@@ -139,7 +149,7 @@ export default function ProjectDetail() {
         body: JSON.stringify(editData),
       });
       setIsEditing(false);
-      loadProject();
+      setProject((prev) => ({ ...prev, ...editData }));
     } catch (err) {
       console.error('❌ Failed to save edits:', err);
     }
@@ -148,8 +158,10 @@ export default function ProjectDetail() {
   // ---------------- Render ----------------
   if (loading)
     return (
-      <div className="p-6 text-center text-gray-400 animate-pulse">
-        Loading project...
+      <div className="p-6 space-y-2 animate-pulse">
+        <div className="h-6 bg-gray-300 rounded w-1/4"></div>
+        <div className="h-4 bg-gray-300 rounded w-3/4"></div>
+        <div className="h-4 bg-gray-300 rounded w-2/3"></div>
       </div>
     );
 
@@ -247,7 +259,7 @@ export default function ProjectDetail() {
           <AnimatePresence>
             {project.members?.map((m) => (
               <motion.li
-                key={m._id}
+                key={m._id || m.email}
                 className="flex justify-between items-center bg-gray-50 rounded-xl p-3 shadow-sm hover:shadow-md transition"
                 whileHover={{ scale: 1.02 }}
                 initial={{ opacity: 0, y: 10 }}
