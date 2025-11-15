@@ -8,6 +8,7 @@ export default function ProjectsPage() {
   const [newProject, setNewProject] = useState({ name: '', description: '' });
   const [showModal, setShowModal] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [submitting, setSubmitting] = useState(false); // ✅ prevent duplicate clicks
 
   // 🔥 Prevent duplicate project creation
   const [isCreating, setIsCreating] = useState(false);
@@ -31,20 +32,25 @@ export default function ProjectsPage() {
 
   // 🔥 FIX: Prevent double submissions
   async function handleCreate() {
-    if (isCreating) return; // block duplicate clicks
-    if (!newProject.name.trim()) return alert('Project name required');
+    if (submitting) return; // ⛔ Prevent duplicate clicking
 
-    setIsCreating(true);
+    if (!newProject.name.trim()) {
+      alert('Project name required');
+      return;
+    }
 
     try {
+      setSubmitting(true); // 🔒 Lock button
+
       await createProject(newProject.name, newProject.description);
+
       setShowModal(false);
       setNewProject({ name: '', description: '' });
-      loadProjects();
+      await loadProjects();
     } catch (err) {
       console.error('❌ Failed to create project:', err);
     } finally {
-      setIsCreating(false);
+      setSubmitting(false); // 🔓 Unlock
     }
   }
 
@@ -188,21 +194,22 @@ export default function ProjectsPage() {
                 <button
                   className="px-4 py-2 rounded-xl border hover:bg-gray-50"
                   onClick={() => setShowModal(false)}
+                  disabled={submitting}
                 >
                   Cancel
                 </button>
 
-                {/* 🔥 CREATE BUTTON — DISABLED WHILE CREATING */}
                 <button
-                  className={`px-5 py-2 rounded-xl text-white transition ${
-                    isCreating
-                      ? 'bg-gray-400 cursor-not-allowed'
-                      : 'bg-blue-600 hover:bg-blue-700'
-                  }`}
+                  className={`bg-blue-600 text-white px-5 py-2 rounded-xl transition 
+                    ${
+                      submitting
+                        ? 'opacity-60 cursor-not-allowed'
+                        : 'hover:bg-blue-700'
+                    }`}
                   onClick={handleCreate}
-                  disabled={isCreating}
+                  disabled={submitting}
                 >
-                  {isCreating ? 'Creating...' : 'Create'}
+                  {submitting ? 'Creating...' : 'Create'}
                 </button>
               </div>
             </motion.div>
