@@ -120,6 +120,7 @@ export default function CoverageScoutPage() {
         expected: tc.expected || '',
       };
 
+      // 1️⃣ Add to main TestCase collection
       const manualRes = await fetchWithAuth('/api/manualTestcase', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -132,8 +133,8 @@ export default function CoverageScoutPage() {
       });
 
       if (manualRes.success) {
-        // Remove from persisted suggestions
-        await fetchWithAuth('/api/coverageScout', {
+        // 2️⃣ Remove from ScoutSuggestion
+        const deleteRes = await fetchWithAuth('/api/coverageScout', {
           method: 'DELETE',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -143,12 +144,12 @@ export default function CoverageScoutPage() {
           }),
         });
 
-        // remove from UI
-        setSuggestions((prev) =>
-          prev.filter((s) => s.testCaseId !== tc.testCaseId)
-        );
-      } else {
-        console.warn('Failed to save accepted suggestion:', manualRes.error);
+        if (deleteRes.success) {
+          // 3️⃣ Update UI
+          setSuggestions((prev) =>
+            prev.filter((s) => s.testCaseId !== tc.testCaseId)
+          );
+        }
       }
     } catch (err) {
       console.error('Accept suggestion failed:', err);
@@ -158,7 +159,7 @@ export default function CoverageScoutPage() {
   // Ignore: just remove from persisted suggestions
   const ignoreSuggestion = async (tc) => {
     try {
-      await fetchWithAuth('/api/coverageScout', {
+      const deleteRes = await fetchWithAuth('/api/coverageScout', {
         method: 'DELETE',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -167,9 +168,12 @@ export default function CoverageScoutPage() {
           testCaseId: tc.testCaseId,
         }),
       });
-      setSuggestions((prev) =>
-        prev.filter((s) => s.testCaseId !== tc.testCaseId)
-      );
+
+      if (deleteRes.success) {
+        setSuggestions((prev) =>
+          prev.filter((s) => s.testCaseId !== tc.testCaseId)
+        );
+      }
     } catch (err) {
       console.error('Ignore suggestion failed:', err);
     }

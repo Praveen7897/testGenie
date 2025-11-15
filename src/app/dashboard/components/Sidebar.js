@@ -18,7 +18,7 @@ export default function Sidebar() {
     // Coverage Scout before Analytics
     {
       name: 'Coverage Scout',
-      href: '/dashboard/coverage-scout',
+      href: '/dashboard/coverageScout',
       icon: <Search className="w-5 h-5" />,
     },
     {

@@ -79,9 +79,9 @@ export default function DashboardLayout({ children }) {
 
           {/* Coverage Scout link added before Analytics */}
           <Link
-            href="/dashboard/coverage-scout"
+            href="/dashboard/coverageScout"
             className={`flex items-center gap-2 ${
-              pathname === '/dashboard/coverage-scout'
+              pathname === '/dashboard/coverageScout'
                 ? 'text-indigo-600 font-semibold bg-indigo-50 px-3 py-2 rounded-lg'
                 : 'text-gray-700 hover:text-indigo-600 hover:bg-gray-50 px-3 py-2 rounded-lg'
             }`}

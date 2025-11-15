@@ -1,8 +1,9 @@
 import dbConnect from '../../../lib/mongoose';
 import TestCase from '../../../models/testcase';
+import Project from '../../../models/Project'; // ✅ assuming you have a Project model
 import { NextResponse } from 'next/server';
 import jwt from 'jsonwebtoken';
-import { v4 as uuidv4 } from 'uuid'; // ✅ UUID
+import { v4 as uuidv4 } from 'uuid';
 
 // ---------------- Helper: verify JWT ----------------
 function verifyAuthToken(req) {
@@ -95,10 +96,21 @@ export async function POST(req) {
       );
     }
 
-    // ✅ Scope filter per project or user
+    // ✅ If projectId is provided, check if project exists
+    if (projectId) {
+      const projectExists = await Project.findById(projectId);
+      if (!projectExists) {
+        return NextResponse.json(
+          { success: false, error: 'Project does not exist' },
+          { status: 404 }
+        );
+      }
+    }
+
+    // Scope filter per project or user
     const filter = projectId ? { projectId } : { userId, projectId: null };
 
-    // ✅ Count all existing testcases in the same project/user scope
+    // Count previous testcases
     const previousDocs = await TestCase.find(filter);
     const totalPreviousCases = previousDocs.reduce(
       (sum, doc) =>
@@ -106,9 +118,9 @@ export async function POST(req) {
       0
     );
 
-    // ✅ Prepare new testcase data
+    // Prepare new testcase
     const tcToInsert = {
-      testCaseId: testCase.testCaseId || uuidv4(), // ✅ Use UUID if not already set (backward compatible)
+      testCaseId: uuidv4(),
       title: testCase.title,
       objective: testCase.objective || '',
       preconditions: Array.isArray(testCase.preconditions)
@@ -132,7 +144,7 @@ export async function POST(req) {
       projectId: projectId || null,
     };
 
-    // ✅ Duplicate check per project scope
+    // Duplicate check
     const dup = await TestCase.findOne({
       ...(projectId ? { projectId } : { userId, projectId: null }),
       $or: [
@@ -148,7 +160,7 @@ export async function POST(req) {
       );
     }
 
-    // ✅ Find doc for the same requirement & scope
+    // Find existing document for the requirement
     let doc = await TestCase.findOne(
       projectId
         ? { projectId, requirement }
@@ -156,11 +168,9 @@ export async function POST(req) {
     );
 
     if (doc) {
-      // ✅ Always insert new testcase on top (like AI route)
       doc.testCases.unshift(tcToInsert);
       await doc.save();
     } else {
-      // ✅ If no doc for requirement, create a new one
       const newDoc = projectId
         ? { projectId, requirement, testCases: [tcToInsert] }
         : { userId, projectId: null, requirement, testCases: [tcToInsert] };

@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
+import { v4 as uuidv4 } from 'uuid'; // ✅ Import UUID
 import RequirementInput from './components/RequirementInput';
 import TestCaseList from './components/TestCaseList';
 import ManualTestCaseModal from './components/ManualTestcaseModal';
@@ -37,6 +38,20 @@ export default function Dashboard() {
     projectId: currentProject?._id || null,
   });
 
+  // --- Safe sorting helper ---
+  const sortTestCases = (cases) => {
+    return (cases || [])
+      .filter(
+        (tc, i, arr) =>
+          i === arr.findIndex((t) => t.testCaseId === tc.testCaseId)
+      ) // dedupe
+      .sort((a, b) => {
+        // Compare by creation date if UUID or fallback to string compare
+        if (!a.createdAt || !b.createdAt) return 0;
+        return new Date(b.createdAt) - new Date(a.createdAt);
+      });
+  };
+
   // --- Authentication redirect ---
   useEffect(() => {
     if (userId === undefined) return;
@@ -70,19 +85,7 @@ export default function Dashboard() {
         userId,
         projectId,
       });
-      if (Array.isArray(fetchedCases)) {
-        const sorted = fetchedCases
-          .filter(
-            (tc, i, arr) =>
-              i === arr.findIndex((t) => t.testCaseId === tc.testCaseId)
-          )
-          .sort((a, b) => {
-            const numA = parseInt(a.testCaseId?.split('-')[1] || 0);
-            const numB = parseInt(b.testCaseId?.split('-')[1] || 0);
-            return numB - numA;
-          });
-        setTestCases(sorted);
-      }
+      setTestCases(sortTestCases(fetchedCases));
     } catch (err) {
       console.error('Error fetching test cases for project switch:', err);
     }
@@ -98,24 +101,11 @@ export default function Dashboard() {
     try {
       await api.generateTestCases({ requirement: input, userId, projectId });
 
-      // Fetch latest test cases
       const { testCases: fetchedCases } = await api.fetchTestCases({
         userId,
         projectId,
       });
-      if (Array.isArray(fetchedCases)) {
-        const sorted = fetchedCases
-          .filter(
-            (tc, i, arr) =>
-              i === arr.findIndex((t) => t.testCaseId === tc.testCaseId)
-          )
-          .sort(
-            (a, b) =>
-              parseInt(b.testCaseId?.split('-')[1] || 0) -
-              parseInt(a.testCaseId?.split('-')[1] || 0)
-          );
-        setTestCases(sorted);
-      }
+      setTestCases(sortTestCases(fetchedCases));
 
       setGeneratedScripts({});
       setPage(1);
@@ -172,7 +162,6 @@ export default function Dashboard() {
   const saveTestCase = async (tc) => {
     const { userId, projectId } = getTargetIds();
     if (!userId) return alert('User not authenticated');
-
     if (!tc.testCaseId) {
       console.error('Cannot save: testCaseId is missing', tc);
       return alert('Cannot save test case: missing ID');
@@ -180,11 +169,9 @@ export default function Dashboard() {
 
     try {
       const res = await api.updateTestCase({ testCase: tc, userId, projectId });
-      if (res.success) {
-        alert('✅ Test case saved!');
-      } else {
+      if (res.success) alert('✅ Test case saved!');
+      else
         alert('❌ Failed to save test case: ' + (res.error || 'Unknown error'));
-      }
     } catch (err) {
       console.error('Error saving test case:', err);
       alert('❌ Error saving test case: ' + err.message);
@@ -228,30 +215,14 @@ export default function Dashboard() {
     const enriched = {
       ...savedCase,
       flow: input || 'Manual Flow',
-      testCaseId: savedCase.testCaseId || Date.now(),
+      testCaseId: uuidv4(), // ✅ Use UUID
       projectId,
+      createdAt: new Date(),
     };
 
-    setTestCases((prev) => {
-      const merged = [...(Array.isArray(prev) ? prev : []), enriched];
-
-      const seen = new Set();
-      const unique = merged
-        .reverse()
-        .filter((tc) => {
-          if (seen.has(tc.testCaseId)) return false;
-          seen.add(tc.testCaseId);
-          return true;
-        })
-        .reverse();
-
-      return unique.sort(
-        (a, b) =>
-          parseInt(b.testCaseId?.split('-')[1] || 0) -
-          parseInt(a.testCaseId?.split('-')[1] || 0)
-      );
-    });
-
+    setTestCases((prev) =>
+      sortTestCases([...(Array.isArray(prev) ? prev : []), enriched])
+    );
     setGeneratedScripts({});
     setPage(1);
 
@@ -261,19 +232,7 @@ export default function Dashboard() {
         userId,
         projectId,
       });
-      if (Array.isArray(fetchedCases)) {
-        const sorted = fetchedCases
-          .filter(
-            (tc, i, arr) =>
-              i === arr.findIndex((t) => t.testCaseId === tc.testCaseId)
-          )
-          .sort(
-            (a, b) =>
-              parseInt(b.testCaseId?.split('-')[1] || 0) -
-              parseInt(a.testCaseId?.split('-')[1] || 0)
-          );
-        setTestCases(sorted);
-      }
+      setTestCases(sortTestCases(fetchedCases));
     } catch (err) {
       console.error('Error fetching test cases after manual addition:', err);
     }

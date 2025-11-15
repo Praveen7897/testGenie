@@ -1,10 +1,11 @@
 import { NextResponse } from 'next/server';
 import dbConnect from '../../../lib/mongoose';
 import TestCase from '../../../models/testcase';
+import Project from '../../../models/Project'; // ✅ Project model
 import OpenAI from 'openai';
 import jwt from 'jsonwebtoken';
 import { cookies } from 'next/headers';
-import { v4 as uuidv4 } from 'uuid'; // ✅ UUID
+import { v4 as uuidv4 } from 'uuid';
 
 const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
 
@@ -18,7 +19,7 @@ function createISTQBMockCase(
   flowName
 ) {
   return {
-    testCaseId: uuidv4(), // ✅ Use UUID
+    testCaseId: uuidv4(),
     title,
     objective,
     preconditions,
@@ -56,9 +57,7 @@ async function callOpenAIWithRetry(prompt, retries = 3, delay = 2000) {
         console.warn(`⚠️ Rate limited. Retrying in ${delay / 1000}s...`);
         await new Promise((res) => setTimeout(res, delay));
         delay *= 2;
-      } else {
-        throw err;
-      }
+      } else throw err;
     }
   }
 }
@@ -71,12 +70,11 @@ export async function POST(req) {
     const cookieStore = cookies();
     const token = cookieStore.get('token')?.value;
 
-    if (!token) {
+    if (!token)
       return NextResponse.json(
         { success: false, error: 'Unauthorized: No token provided' },
         { status: 401 }
       );
-    }
 
     let decoded;
     try {
@@ -91,21 +89,29 @@ export async function POST(req) {
     const userId = decoded.userId;
     const { requirement, projectId } = await req.json();
 
-    if (!requirement) {
+    if (!requirement)
       return NextResponse.json(
         { success: false, error: 'Missing requirement' },
         { status: 400 }
       );
+
+    // ✅ Validate project existence
+    if (projectId) {
+      const projectExists = await Project.findById(projectId);
+      if (!projectExists)
+        return NextResponse.json(
+          { success: false, error: 'Project does not exist' },
+          { status: 404 }
+        );
     }
 
-    // ✅ Use `null` instead of `$exists: false` for backward compatibility
     const filter = projectId ? { projectId } : { userId, projectId: null };
     const previousDocs = await TestCase.find(filter);
 
     const flowName = extractFlowName(requirement);
     let candidateTestCases = [];
 
-    // --- Use mock mode if AI disabled ---
+    // --- Mock mode if OpenAI disabled ---
     if (process.env.USE_OPENAI === 'false') {
       candidateTestCases = [
         createISTQBMockCase(
@@ -126,15 +132,11 @@ export async function POST(req) {
         ),
       ];
     } else {
-      // --- AI generation ---
       const prompt = `
 You are a senior ISTQB-certified QA engineer.
 Generate 3 to 5 professional test cases for this requirement:
-
 "${requirement}"
-
-Each test case must include:
-Title, Objective, Preconditions, Test Steps, Expected Result
+Each test case must include: Title, Objective, Preconditions, Test Steps, Expected Result
 Format with **bold** section titles.
 `;
 
@@ -170,7 +172,7 @@ Format with **bold** section titles.
           if (!title || !expected) return null;
 
           return {
-            testCaseId: uuidv4(), // ✅ Use UUID
+            testCaseId: uuidv4(),
             title,
             objective,
             preconditions,
@@ -208,7 +210,6 @@ Format with **bold** section titles.
     const query = projectId
       ? { projectId, requirement }
       : { userId, requirement, projectId: null };
-
     let doc = await TestCase.findOne(query);
 
     if (doc) {
