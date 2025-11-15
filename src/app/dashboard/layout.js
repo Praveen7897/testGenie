@@ -3,7 +3,13 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { LogOut, LayoutDashboard, BarChart2, FolderKanban } from 'lucide-react';
+import {
+  LogOut,
+  LayoutDashboard,
+  BarChart2,
+  FolderKanban,
+  Search,
+} from 'lucide-react'; // added Search
 
 export default function DashboardLayout({ children }) {
   const pathname = usePathname();
@@ -69,6 +75,19 @@ export default function DashboardLayout({ children }) {
           >
             <LayoutDashboard className="w-5 h-5" />
             Dashboard
+          </Link>
+
+          {/* Coverage Scout link added before Analytics */}
+          <Link
+            href="/dashboard/coverage-scout"
+            className={`flex items-center gap-2 ${
+              pathname === '/dashboard/coverage-scout'
+                ? 'text-indigo-600 font-semibold bg-indigo-50 px-3 py-2 rounded-lg'
+                : 'text-gray-700 hover:text-indigo-600 hover:bg-gray-50 px-3 py-2 rounded-lg'
+            }`}
+          >
+            <Search className="w-5 h-5" />
+            Coverage Scout
           </Link>
 
           <Link

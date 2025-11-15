@@ -10,14 +10,15 @@ export default function ProjectDetail() {
 
   const [project, setProject] = useState(null);
   const [memberEmail, setMemberEmail] = useState('');
-  const [allUsers, setAllUsers] = useState([]);
+  const [allUsersMaster, setAllUsersMaster] = useState([]); // Preloaded users
+  const [allUsers, setAllUsers] = useState([]); // Filtered per project
   const [currentUser, setCurrentUser] = useState(null);
   const [loading, setLoading] = useState(true);
 
   const [isEditing, setIsEditing] = useState(false);
   const [editData, setEditData] = useState({ name: '', description: '' });
 
-  // ---------------- Load project & current user on mount ----------------
+  // ---------------- Load project & current user ----------------
   useEffect(() => {
     async function loadData() {
       setLoading(true);
@@ -38,6 +39,37 @@ export default function ProjectDetail() {
     loadData();
   }, [id]);
 
+  // ---------------- Load all users once ----------------
+  useEffect(() => {
+    async function loadAllUsersOnce() {
+      try {
+        const data = await fetchWithAuth('/api/users/getEmails', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ userIds: [] }),
+        });
+        setAllUsersMaster(Object.values(data || {}));
+      } catch (err) {
+        console.error('❌ Failed to load all users:', err);
+      }
+    }
+    loadAllUsersOnce();
+  }, []);
+
+  // ---------------- Filter users for current project ----------------
+  useEffect(() => {
+    if (!project || !currentUser || !allUsersMaster.length) return;
+
+    const existingMemberEmails = project.members?.map((m) => m.email) || [];
+    const filteredUsers = allUsersMaster.filter(
+      (email) =>
+        email !== currentUser.email && !existingMemberEmails.includes(email)
+    );
+
+    setAllUsers(filteredUsers);
+  }, [project, currentUser, allUsersMaster]);
+
+  // ---------------- Update edit data when project changes ----------------
   useEffect(() => {
     if (project) {
       setEditData({
@@ -46,33 +78,6 @@ export default function ProjectDetail() {
       });
     }
   }, [project]);
-
-  // ---------------- Load all users once ----------------
-  useEffect(() => {
-    async function loadUsers() {
-      if (!currentUser || allUsers.length > 0) return;
-
-      try {
-        const data = await fetchWithAuth('/api/users/getEmails', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ userIds: [] }),
-        });
-
-        const existingMemberEmails =
-          project?.members?.map((m) => m.email) || [];
-        const userList = Object.values(data || {}).filter(
-          (email) =>
-            email !== currentUser.email && !existingMemberEmails.includes(email)
-        );
-        setAllUsers(userList);
-      } catch (err) {
-        console.error('❌ Failed to load users:', err);
-      }
-    }
-
-    loadUsers();
-  }, [currentUser, project, allUsers.length]);
 
   // ---------------- Member Management ----------------
   async function handleAddMember() {
@@ -158,10 +163,12 @@ export default function ProjectDetail() {
   // ---------------- Render ----------------
   if (loading)
     return (
-      <div className="p-6 space-y-2 animate-pulse">
+      <div className="p-6 space-y-3 animate-pulse">
+        <div className="h-6 bg-gray-300 rounded w-1/3"></div>
+        <div className="h-4 bg-gray-300 rounded w-2/3"></div>
+        <div className="h-4 bg-gray-300 rounded w-1/2"></div>
         <div className="h-6 bg-gray-300 rounded w-1/4"></div>
         <div className="h-4 bg-gray-300 rounded w-3/4"></div>
-        <div className="h-4 bg-gray-300 rounded w-2/3"></div>
       </div>
     );
 

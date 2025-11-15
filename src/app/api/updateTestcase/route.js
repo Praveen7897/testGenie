@@ -88,7 +88,7 @@ export async function PATCH(req) {
       );
     }
 
-    // ✅ Find the correct document based on project or user scope
+    // ---------------- Find document based on scope ----------------
     const query = projectId
       ? { projectId, 'testCases.testCaseId': testCaseId }
       : { userId, projectId: null, 'testCases.testCaseId': testCaseId };
@@ -101,7 +101,7 @@ export async function PATCH(req) {
       );
     }
 
-    // ✅ Find index of the test case
+    // ---------------- Find index of the test case ----------------
     const index = doc.testCases.findIndex((tc) => tc.testCaseId === testCaseId);
     if (index === -1) {
       return NextResponse.json(
@@ -110,10 +110,10 @@ export async function PATCH(req) {
       );
     }
 
-    // ✅ Mutate only editable fields to avoid validation errors
+    // ---------------- Update editable fields ----------------
     const tc = doc.testCases[index];
 
-    if (!tc.testCaseId) tc.testCaseId = testCaseId; // safety check
+    if (!tc.testCaseId) tc.testCaseId = testCaseId; // safety for older docs
     if (updatedTestCase.title !== undefined) tc.title = updatedTestCase.title;
     if (updatedTestCase.steps !== undefined) tc.steps = updatedTestCase.steps;
     if (updatedTestCase.expected !== undefined)
@@ -129,18 +129,23 @@ export async function PATCH(req) {
 
     tc.updatedAt = new Date();
 
-    //  Optionally, re-sort test cases based on testCaseId
+    // ---------------- Safe sorting for backward compatibility ----------------
     doc.testCases.sort((a, b) => {
-      const numA = parseInt(a.testCaseId?.split('-')[1] || 0, 10);
-      const numB = parseInt(b.testCaseId?.split('-')[1] || 0, 10);
-      return numA - numB;
+      // Old numeric IDs TC-### => sort numerically
+      if (a.testCaseId.startsWith('TC-') && b.testCaseId.startsWith('TC-')) {
+        const numA = parseInt(a.testCaseId.split('-')[1], 10);
+        const numB = parseInt(b.testCaseId.split('-')[1], 10);
+        return numA - numB;
+      }
+      // Otherwise, sort by creation date for UUIDs
+      return new Date(a.createdAt) - new Date(b.createdAt);
     });
 
     await doc.save();
 
     return NextResponse.json({ success: true, testCase: tc });
   } catch (err) {
-    console.error('Error updating test case:', err);
+    console.error('❌ manualTestcase PATCH error:', err);
     return NextResponse.json(
       { success: false, error: err.message || 'Failed to update test case' },
       { status: 500 }

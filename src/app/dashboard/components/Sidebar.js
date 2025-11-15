@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { BarChart2, LayoutDashboard, Folder, Home } from 'lucide-react';
+import { BarChart2, LayoutDashboard, Folder, Home, Search } from 'lucide-react'; // added Search icon for Coverage Scout
 import { motion } from 'framer-motion';
 
 export default function Sidebar() {
@@ -14,6 +14,12 @@ export default function Sidebar() {
       name: 'Dashboard',
       href: '/dashboard',
       icon: <LayoutDashboard className="w-5 h-5" />,
+    },
+    // Coverage Scout before Analytics
+    {
+      name: 'Coverage Scout',
+      href: '/dashboard/coverage-scout',
+      icon: <Search className="w-5 h-5" />,
     },
     {
       name: 'Analytics',
