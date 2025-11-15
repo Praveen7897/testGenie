@@ -182,3 +182,26 @@ export async function removeProjectMember(projectId, memberEmail) {
     body: JSON.stringify({ projectId, memberEmail }),
   });
 }
+
+// ------------------------------
+// Flow APIs
+// ------------------------------
+
+/**
+ * Fetch flows for a project or independent flows for user
+ * @param {string|null} projectId - project ID or null for independent flows
+ */
+export async function fetchFlows(projectId = null) {
+  const url = projectId
+    ? `/api/projects/flows?projectId=${projectId}`
+    : `/api/projects/flows`;
+
+  return fetchWithAuth(url);
+}
+
+export async function fetchCoverageScout(projectId = null) {
+  const url = projectId
+    ? `/api/coverageScout?projectId=${projectId}`
+    : `/api/coverageScout`;
+  return fetchWithAuth(url);
+}

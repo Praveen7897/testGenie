@@ -1,4 +1,3 @@
-// src/app/dashboard/components/Pagination.js
 'use client';
 
 export default function Pagination({ page, totalPages, onPageChange }) {

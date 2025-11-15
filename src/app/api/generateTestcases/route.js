@@ -4,30 +4,28 @@ import TestCase from '../../../models/testcase';
 import OpenAI from 'openai';
 import jwt from 'jsonwebtoken';
 import { cookies } from 'next/headers';
+import { v4 as uuidv4 } from 'uuid'; // ✅ UUID
 
 const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
 
 // ---------------- Helper functions ----------------
-function createIncrementalId(index) {
-  return `TC-${String(index + 1).padStart(3, '0')}`;
-}
-
 function createISTQBMockCase(
-  index,
   title,
   objective,
   preconditions,
   steps,
-  expected
+  expected,
+  flowName
 ) {
   return {
-    testCaseId: createIncrementalId(index),
+    testCaseId: uuidv4(), // ✅ Use UUID
     title,
     objective,
     preconditions,
     steps,
     expected,
     script: '',
+    flowName,
   };
 }
 
@@ -100,15 +98,9 @@ export async function POST(req) {
       );
     }
 
-    // ✅ FIX #1: use `null` instead of `$exists: false`
+    // ✅ Use `null` instead of `$exists: false` for backward compatibility
     const filter = projectId ? { projectId } : { userId, projectId: null };
-
     const previousDocs = await TestCase.find(filter);
-    const totalPreviousCases = previousDocs.reduce(
-      (sum, doc) =>
-        sum + (Array.isArray(doc.testCases) ? doc.testCases.length : 0),
-      0
-    );
 
     const flowName = extractFlowName(requirement);
     let candidateTestCases = [];
@@ -117,22 +109,22 @@ export async function POST(req) {
     if (process.env.USE_OPENAI === 'false') {
       candidateTestCases = [
         createISTQBMockCase(
-          totalPreviousCases,
           'Successful Login with Valid Credentials',
           'To verify login works with valid credentials',
           ['Active account', 'App is accessible'],
           ['Go to login page', 'Enter valid username/password', 'Click login'],
-          'User redirected to dashboard'
+          'User redirected to dashboard',
+          flowName
         ),
         createISTQBMockCase(
-          totalPreviousCases + 1,
           'Invalid Login Attempt',
           'To verify system blocks invalid credentials',
           ['User exists', 'App accessible'],
           ['Go to login', 'Enter wrong password', 'Click login'],
-          'System shows "Invalid credentials"'
+          'System shows "Invalid credentials"',
+          flowName
         ),
-      ].map((tc) => ({ ...tc, flowName }));
+      ];
     } else {
       // --- AI generation ---
       const prompt = `
@@ -151,7 +143,7 @@ Format with **bold** section titles.
       const rawCases = content.split(/\n\s*---\s*\n/).filter(Boolean);
 
       candidateTestCases = rawCases
-        .map((block, i) => {
+        .map((block) => {
           const title = block.match(/\*\*Title:\*\*\s*(.*)/)?.[1]?.trim();
           const objective =
             block.match(/\*\*Objective:\*\*\s*(.*)/)?.[1]?.trim() || '';
@@ -178,7 +170,7 @@ Format with **bold** section titles.
           if (!title || !expected) return null;
 
           return {
-            testCaseId: createIncrementalId(totalPreviousCases + i),
+            testCaseId: uuidv4(), // ✅ Use UUID
             title,
             objective,
             preconditions,
@@ -191,7 +183,7 @@ Format with **bold** section titles.
         .filter(Boolean);
     }
 
-    // Remove duplicates
+    // ---------------- Remove duplicates ----------------
     const nonDuplicateTestCases = [];
     for (const tc of candidateTestCases) {
       const dup = await TestCase.findOne({
@@ -212,7 +204,7 @@ Format with **bold** section titles.
       });
     }
 
-    // ✅ FIX #2: prepend new test cases & use projectId:null safely
+    // ---------------- Insert / Update ----------------
     const query = projectId
       ? { projectId, requirement }
       : { userId, requirement, projectId: null };

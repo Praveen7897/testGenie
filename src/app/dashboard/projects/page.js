@@ -9,7 +9,7 @@ export default function ProjectsPage() {
   const [showModal, setShowModal] = useState(false);
   const [loading, setLoading] = useState(true);
 
-  // ⭐ ADDED
+  // 🔥 Prevent duplicate project creation
   const [isCreating, setIsCreating] = useState(false);
 
   useEffect(() => {
@@ -29,11 +29,12 @@ export default function ProjectsPage() {
     }
   }
 
+  // 🔥 FIX: Prevent double submissions
   async function handleCreate() {
-    if (isCreating) return; // ⭐ ADDED: prevent duplicate click
+    if (isCreating) return; // block duplicate clicks
     if (!newProject.name.trim()) return alert('Project name required');
 
-    setIsCreating(true); // ⭐ ADDED: lock button
+    setIsCreating(true);
 
     try {
       await createProject(newProject.name, newProject.description);
@@ -43,7 +44,7 @@ export default function ProjectsPage() {
     } catch (err) {
       console.error('❌ Failed to create project:', err);
     } finally {
-      setIsCreating(false); // ⭐ ADDED: unlock button after API
+      setIsCreating(false);
     }
   }
 
@@ -65,6 +66,7 @@ export default function ProjectsPage() {
         Projects
       </motion.h1>
 
+      {/* New Project Button */}
       <div className="flex justify-end mb-6">
         <motion.button
           className="flex items-center gap-2 bg-blue-600 text-white px-5 py-2 rounded-xl hover:bg-blue-700 shadow-md transition"
@@ -82,6 +84,7 @@ export default function ProjectsPage() {
         </motion.button>
       </div>
 
+      {/* Project Grid */}
       {loading ? (
         <div className="text-center text-gray-400">Loading projects...</div>
       ) : Array.isArray(projects) && projects.length > 0 ? (
@@ -159,6 +162,7 @@ export default function ProjectsPage() {
               <h2 className="text-2xl font-semibold text-gray-900">
                 Create New Project
               </h2>
+
               <input
                 className="w-full border rounded-xl p-3 focus:outline-none focus:ring-2 focus:ring-blue-500 placeholder-gray-400"
                 placeholder="Project name"
@@ -167,14 +171,19 @@ export default function ProjectsPage() {
                   setNewProject({ ...newProject, name: e.target.value })
                 }
               />
+
               <textarea
                 className="w-full border rounded-xl p-3 focus:outline-none focus:ring-2 focus:ring-blue-500 placeholder-gray-400"
                 placeholder="Description (optional)"
                 value={newProject.description}
                 onChange={(e) =>
-                  setNewProject({ ...newProject, description: e.target.value })
+                  setNewProject({
+                    ...newProject,
+                    description: e.target.value,
+                  })
                 }
               />
+
               <div className="flex justify-end gap-3 mt-2">
                 <button
                   className="px-4 py-2 rounded-xl border hover:bg-gray-50"
@@ -183,7 +192,7 @@ export default function ProjectsPage() {
                   Cancel
                 </button>
 
-                {/* ⭐ UPDATED BUTTON */}
+                {/* 🔥 CREATE BUTTON — DISABLED WHILE CREATING */}
                 <button
                   className={`px-5 py-2 rounded-xl text-white transition ${
                     isCreating
@@ -193,7 +202,7 @@ export default function ProjectsPage() {
                   onClick={handleCreate}
                   disabled={isCreating}
                 >
-                  {isCreating ? 'Creating…' : 'Create'}
+                  {isCreating ? 'Creating...' : 'Create'}
                 </button>
               </div>
             </motion.div>

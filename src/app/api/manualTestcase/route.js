@@ -2,6 +2,7 @@ import dbConnect from '../../../lib/mongoose';
 import TestCase from '../../../models/testcase';
 import { NextResponse } from 'next/server';
 import jwt from 'jsonwebtoken';
+import { v4 as uuidv4 } from 'uuid'; // ✅ UUID
 
 // ---------------- Helper: verify JWT ----------------
 function verifyAuthToken(req) {
@@ -18,11 +19,6 @@ function verifyAuthToken(req) {
     console.error('Invalid or expired token:', err);
     return null;
   }
-}
-
-// ---------------- Helper: generate TC-### per project ----------------
-function createIncrementalId(index) {
-  return `TC-${String(index + 1).padStart(3, '0')}`;
 }
 
 // ---------------- Helper: extract flow name ----------------
@@ -112,7 +108,7 @@ export async function POST(req) {
 
     // ✅ Prepare new testcase data
     const tcToInsert = {
-      testCaseId: createIncrementalId(totalPreviousCases),
+      testCaseId: testCase.testCaseId || uuidv4(), // ✅ Use UUID if not already set (backward compatible)
       title: testCase.title,
       objective: testCase.objective || '',
       preconditions: Array.isArray(testCase.preconditions)
