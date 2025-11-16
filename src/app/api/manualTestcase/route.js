@@ -1,6 +1,6 @@
 import dbConnect from '../../../lib/mongoose';
 import TestCase from '../../../models/testcase';
-import Project from '../../../models/Project'; // ✅ assuming you have a Project model
+import Project from '../../../models/Project'; // Project model
 import { NextResponse } from 'next/server';
 import jwt from 'jsonwebtoken';
 import { v4 as uuidv4 } from 'uuid';
@@ -65,6 +65,7 @@ function extractFlowName(requirement = '', title = '', expected = '') {
   if (!words.length) return 'General Flow';
   if (words.length === 1)
     return `${words[0][0].toUpperCase() + words[0].slice(1)} Flow`;
+
   return `${words[0][0].toUpperCase() + words[0].slice(1)} ${
     words[1][0].toUpperCase() + words[1].slice(1)
   } Flow`;
@@ -96,13 +97,25 @@ export async function POST(req) {
       );
     }
 
-    // ✅ If projectId is provided, check if project exists
+    // ⭐ FIX: Ensure project exists AND belongs to the user
     if (projectId) {
-      const projectExists = await Project.findById(projectId);
-      if (!projectExists) {
+      const project = await Project.findById(projectId);
+
+      if (!project) {
         return NextResponse.json(
           { success: false, error: 'Project does not exist' },
           { status: 404 }
+        );
+      }
+
+      // ⭐ NEW: Check ownership — BACKWARDS COMPAT SAFE
+      if (project.userId.toString() !== userId) {
+        return NextResponse.json(
+          {
+            success: false,
+            error: 'You do not have access to this project',
+          },
+          { status: 403 }
         );
       }
     }
@@ -149,13 +162,10 @@ export async function POST(req) {
       steps,
       expected: testCase.expected || '',
       script: testCase.script || '',
-
-      // ✅ New logic: keep incoming flowName, else auto-generate
       flowName:
         testCase.flowName && testCase.flowName.trim().length > 0
           ? testCase.flowName.trim()
           : extractFlowName(requirement, testCase.title, testCase.expected),
-
       createdAt: new Date(),
       updatedAt: new Date(),
       source,

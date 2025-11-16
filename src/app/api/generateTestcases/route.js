@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import dbConnect from '../../../lib/mongoose';
 import TestCase from '../../../models/testcase';
-import Project from '../../../models/Project'; // ✅ Project model
+import Project from '../../../models/Project';
 import OpenAI from 'openai';
 import jwt from 'jsonwebtoken';
 import { cookies } from 'next/headers';
@@ -9,7 +9,7 @@ import { v4 as uuidv4 } from 'uuid';
 
 const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
 
-// ---------------- Helper functions ----------------
+/* ----------------------- Helper: Mock Test Case ----------------------- */
 function createISTQBMockCase(
   title,
   objective,
@@ -30,20 +30,25 @@ function createISTQBMockCase(
   };
 }
 
+/* ----------------------- Helper: Extract Flow Name ----------------------- */
 function extractFlowName(requirement) {
-  if (!requirement || typeof requirement !== 'string') return '';
+  if (!requirement || typeof requirement !== 'string') return 'General Flow';
+
   const words = requirement
     .replace(/[^a-zA-Z0-9\s]/g, ' ')
     .split(/\s+/)
     .filter((w) => w.length > 2);
+
   if (words.length === 0) return 'General Flow';
   if (words.length === 1)
     return `${words[0][0].toUpperCase() + words[0].slice(1)} Flow`;
+
   return `${words[0][0].toUpperCase() + words[0].slice(1)} ${
     words[1][0].toUpperCase() + words[1].slice(1)
   } Flow`;
 }
 
+/* ----------------------- Helper: OpenAI Retry Wrapper ----------------------- */
 async function callOpenAIWithRetry(prompt, retries = 3, delay = 2000) {
   for (let i = 0; i < retries; i++) {
     try {
@@ -57,24 +62,30 @@ async function callOpenAIWithRetry(prompt, retries = 3, delay = 2000) {
         console.warn(`⚠️ Rate limited. Retrying in ${delay / 1000}s...`);
         await new Promise((res) => setTimeout(res, delay));
         delay *= 2;
-      } else throw err;
+      } else {
+        throw err;
+      }
     }
   }
 }
 
-// ---------------- POST handler ----------------
+/* =======================================================================
+   POST — Generate Test Cases
+======================================================================= */
 export async function POST(req) {
   await dbConnect();
 
   try {
+    /* ------------------------ Auth Check ------------------------ */
     const cookieStore = cookies();
     const token = cookieStore.get('token')?.value;
 
-    if (!token)
+    if (!token) {
       return NextResponse.json(
         { success: false, error: 'Unauthorized: No token provided' },
         { status: 401 }
       );
+    }
 
     let decoded;
     try {
@@ -87,22 +98,26 @@ export async function POST(req) {
     }
 
     const userId = decoded.userId;
+
+    /* ------------------------ Input Validation ------------------------ */
     const { requirement, projectId } = await req.json();
 
-    if (!requirement)
+    if (!requirement) {
       return NextResponse.json(
         { success: false, error: 'Missing requirement' },
         { status: 400 }
       );
+    }
 
-    // ✅ Validate project existence
+    /* ------------------------ Project Validation ------------------------ */
     if (projectId) {
       const projectExists = await Project.findById(projectId);
-      if (!projectExists)
+      if (!projectExists) {
         return NextResponse.json(
           { success: false, error: 'Project does not exist' },
           { status: 404 }
         );
+      }
     }
 
     const filter = projectId ? { projectId } : { userId, projectId: null };
@@ -111,40 +126,48 @@ export async function POST(req) {
     const flowName = extractFlowName(requirement);
     let candidateTestCases = [];
 
-    // --- Mock mode if OpenAI disabled ---
+    /* ------------------------ Mock Mode ------------------------ */
     if (process.env.USE_OPENAI === 'false') {
       candidateTestCases = [
         createISTQBMockCase(
           'Successful Login with Valid Credentials',
-          'To verify login works with valid credentials',
-          ['Active account', 'App is accessible'],
-          ['Go to login page', 'Enter valid username/password', 'Click login'],
-          'User redirected to dashboard',
+          'Verify login works with valid credentials',
+          ['Valid user exists', 'App accessible'],
+          ['Open app', 'Enter credentials', 'Click login'],
+          'User lands on dashboard',
           flowName
         ),
         createISTQBMockCase(
           'Invalid Login Attempt',
-          'To verify system blocks invalid credentials',
-          ['User exists', 'App accessible'],
-          ['Go to login', 'Enter wrong password', 'Click login'],
-          'System shows "Invalid credentials"',
+          'Verify system blocks incorrect credentials',
+          ['User exists'],
+          ['Open login', 'Enter wrong password', 'Click login'],
+          'Error: Invalid credentials',
           flowName
         ),
       ];
     } else {
+      /* ------------------------ Call OpenAI ------------------------ */
       const prompt = `
-You are a senior ISTQB-certified QA engineer.
-Generate 3 to 5 professional test cases for this requirement:
+You are an ISTQB-certified QA engineer.
+Generate 3–5 test cases for this requirement:
 "${requirement}"
-Each test case must include: Title, Objective, Preconditions, Test Steps, Expected Result
-Format with **bold** section titles.
+
+Each test case must include:
+- **Title:**
+- **Objective:**
+- **Preconditions:**
+- **Test Steps:**
+- **Expected Result:**
+Separate each test case with: "---"
 `;
 
       const response = await callOpenAIWithRetry(prompt);
       const content = response.choices[0]?.message?.content || '';
-      const rawCases = content.split(/\n\s*---\s*\n/).filter(Boolean);
 
-      candidateTestCases = rawCases
+      const blocks = content.split(/\n\s*---\s*\n/).filter(Boolean);
+
+      candidateTestCases = blocks
         .map((block) => {
           const title = block.match(/\*\*Title:\*\*\s*(.*)/)?.[1]?.trim();
           const objective =
@@ -155,7 +178,7 @@ Format with **bold** section titles.
                 /\*\*Preconditions:\*\*\s*([\s\S]*?)\*\*Test Steps:\*\*/
               )?.[1]
               ?.split('\n')
-              .map((s) => s.trim())
+              .map((p) => p.trim())
               .filter(Boolean) || [];
           const steps =
             block
@@ -165,9 +188,8 @@ Format with **bold** section titles.
               ?.split('\n')
               .map((s) => s.replace(/^\d+\.\s*/, '').trim())
               .filter(Boolean) || [];
-          const expected = block
-            .match(/\*\*Expected Result:\*\*\s*(.*)/)?.[1]
-            ?.trim();
+          const expected =
+            block.match(/\*\*Expected Result:\*\*\s*(.*)/)?.[1]?.trim() || '';
 
           if (!title || !expected) return null;
 
@@ -185,17 +207,18 @@ Format with **bold** section titles.
         .filter(Boolean);
     }
 
-    // ---------------- Remove duplicates ----------------
+    /* ------------------------ Remove Duplicates ------------------------ */
     const nonDuplicateTestCases = [];
     for (const tc of candidateTestCases) {
-      const dup = await TestCase.findOne({
+      const existing = await TestCase.findOne({
         ...(projectId ? { projectId } : { userId, projectId: null }),
         $or: [
           { 'testCases.title': tc.title },
           { 'testCases.expected': tc.expected },
         ],
       });
-      if (!dup) nonDuplicateTestCases.push(tc);
+
+      if (!existing) nonDuplicateTestCases.push(tc);
     }
 
     if (nonDuplicateTestCases.length === 0) {
@@ -206,14 +229,15 @@ Format with **bold** section titles.
       });
     }
 
-    // ---------------- Insert / Update ----------------
+    /* ------------------------ Insert or Update ------------------------ */
     const query = projectId
       ? { projectId, requirement }
       : { userId, requirement, projectId: null };
+
     let doc = await TestCase.findOne(query);
 
     if (doc) {
-      doc.testCases = nonDuplicateTestCases.concat(doc.testCases);
+      doc.testCases = [...nonDuplicateTestCases, ...doc.testCases];
       await doc.save();
     } else {
       await TestCase.create({
@@ -230,7 +254,10 @@ Format with **bold** section titles.
   } catch (err) {
     console.error('❌ Generate testcases error:', err);
     return NextResponse.json(
-      { success: false, error: err.message || 'Failed to generate test cases' },
+      {
+        success: false,
+        error: err.message || 'Failed to generate test cases',
+      },
       { status: 500 }
     );
   }

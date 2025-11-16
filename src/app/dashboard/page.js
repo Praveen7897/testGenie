@@ -11,6 +11,90 @@ import Pagination from './components/Pagination';
 import * as api from '../../lib/api';
 import { useDashboard } from './DashboardContext';
 
+/**
+ * Utility helpers
+ */
+
+// Accepts many possible createdAt shapes and returns millis number (or NaN)
+function normalizeCreatedAt(raw) {
+  if (!raw) return NaN;
+  if (raw instanceof Date) return raw.getTime();
+  if (typeof raw === 'number') return raw;
+  if (typeof raw === 'string' && !isNaN(Date.parse(raw)))
+    return new Date(raw).getTime();
+
+  if (typeof raw === 'object') {
+    if (raw.$date) {
+      const d = raw.$date.$numberLong ?? raw.$date;
+      const n = Number(d);
+      if (!isNaN(n)) return n;
+      if (typeof raw.$date === 'string' && !isNaN(Date.parse(raw.$date)))
+        return new Date(raw.$date).getTime();
+    }
+    if (raw.$numberLong) {
+      const n = Number(raw.$numberLong);
+      if (!isNaN(n)) return n;
+    }
+  }
+
+  const parsed = Date.parse(String(raw));
+  return isNaN(parsed) ? NaN : parsed;
+}
+
+// Flatten a response which might have docs with .testCases arrays or be an array of test case objects
+function flattenTestCases(maybeArray) {
+  if (!Array.isArray(maybeArray)) return [];
+
+  const out = [];
+  for (const item of maybeArray) {
+    if (!item) continue;
+    if (Array.isArray(item.testCases)) {
+      for (const tc of item.testCases) out.push(tc);
+    } else {
+      out.push(item);
+    }
+  }
+  return out;
+}
+
+// Dedupe by testCaseId and return array
+function dedupeById(cases = []) {
+  const seen = new Set();
+  const out = [];
+  for (const tc of cases) {
+    if (!tc || !tc.testCaseId) continue;
+    if (seen.has(tc.testCaseId)) continue;
+    seen.add(tc.testCaseId);
+    out.push(tc);
+  }
+  return out;
+}
+
+// Sort by createdAt descending (newest first) using normalized millis
+function sortByCreatedAtDesc(cases = []) {
+  return cases.slice().sort((a, b) => {
+    const at = normalizeCreatedAt(a?.createdAt);
+    const bt = normalizeCreatedAt(b?.createdAt);
+
+    if (isNaN(at) && isNaN(bt)) return 0;
+    if (isNaN(at)) return 1;
+    if (isNaN(bt)) return -1;
+
+    return bt - at; // newest first
+  });
+}
+
+// High-level helper: flatten, dedupe, sort
+function prepareTestCases(raw) {
+  const flattened = flattenTestCases(raw);
+  const deduped = dedupeById(flattened);
+  const sorted = sortByCreatedAtDesc(deduped);
+  return sorted;
+}
+
+/**
+ * Dashboard component
+ */
 export default function Dashboard() {
   const router = useRouter();
   const [input, setInput] = useState('');
@@ -38,20 +122,6 @@ export default function Dashboard() {
     projectId: currentProject?._id || null,
   });
 
-  // --- Safe sorting helper ---
-  const sortTestCases = (cases) => {
-    return (cases || [])
-      .filter(
-        (tc, i, arr) =>
-          i === arr.findIndex((t) => t.testCaseId === tc.testCaseId)
-      ) // dedupe
-      .sort((a, b) => {
-        // Compare by creation date if UUID or fallback to string compare
-        if (!a.createdAt || !b.createdAt) return 0;
-        return new Date(b.createdAt) - new Date(a.createdAt);
-      });
-  };
-
   // --- Authentication redirect ---
   useEffect(() => {
     if (userId === undefined) return;
@@ -60,15 +130,19 @@ export default function Dashboard() {
   }, [router, userId]);
 
   // --- Restore project selection on mount ---
+  // NOTE: dependency array is stable (only `projects`)
   useEffect(() => {
-    if (projects?.length && !currentProject) {
-      const storedId = localStorage.getItem('currentProjectId');
-      if (storedId) {
-        const selected = projects.find((p) => p._id === storedId);
-        if (selected) setCurrentProject(selected);
-      }
+    if (!projects || projects.length === 0) return;
+
+    const storedId = localStorage.getItem('currentProjectId');
+    if (!storedId) return;
+
+    // Only set when there is no currentProject to avoid unnecessary overwrites
+    if (!currentProject) {
+      const selected = projects.find((p) => p._id === storedId);
+      if (selected) setCurrentProject(selected);
     }
-  }, [projects, currentProject]);
+  }, [projects]); // <-- stable, constant length
 
   // --- Handle project change ---
   const handleProjectChange = async (projectId) => {
@@ -81,11 +155,10 @@ export default function Dashboard() {
 
     if (!userId) return;
     try {
-      const { testCases: fetchedCases } = await api.fetchTestCases({
-        userId,
-        projectId,
-      });
-      setTestCases(sortTestCases(fetchedCases));
+      const res = await api.fetchTestCases({ userId, projectId });
+      const fetchedCases = res?.testCases ?? res ?? [];
+      const prepared = prepareTestCases(fetchedCases);
+      setTestCases(prepared);
     } catch (err) {
       console.error('Error fetching test cases for project switch:', err);
     }
@@ -101,11 +174,9 @@ export default function Dashboard() {
     try {
       await api.generateTestCases({ requirement: input, userId, projectId });
 
-      const { testCases: fetchedCases } = await api.fetchTestCases({
-        userId,
-        projectId,
-      });
-      setTestCases(sortTestCases(fetchedCases));
+      const res = await api.fetchTestCases({ userId, projectId });
+      const fetchedCases = res?.testCases ?? res ?? [];
+      setTestCases(prepareTestCases(fetchedCases));
 
       setGeneratedScripts({});
       setPage(1);
@@ -215,25 +286,29 @@ export default function Dashboard() {
     const enriched = {
       ...savedCase,
       flow: input || 'Manual Flow',
-      testCaseId: uuidv4(), // ✅ Use UUID
+      testCaseId: uuidv4(), // use UUID for manual entry too (helps uniqueness)
       projectId,
-      createdAt: new Date(),
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+      source: 'manual',
     };
 
-    setTestCases((prev) =>
-      sortTestCases([...(Array.isArray(prev) ? prev : []), enriched])
-    );
+    // Insert at top (newest) and re-prepare to ensure sorting/deduping logic is applied
+    setTestCases((prev) => prepareTestCases([enriched].concat(prev || [])));
     setGeneratedScripts({});
     setPage(1);
   };
 
   // --- Pagination calculation ---
-  const safeTestCases = Array.isArray(testCases) ? testCases : [];
-  const totalTestCases = safeTestCases.length;
+  // Always compute a sorted "view" of test cases for UI, without mutating context state
+  const sortedTestCases = Array.isArray(testCases)
+    ? prepareTestCases(testCases)
+    : [];
+  const totalTestCases = sortedTestCases.length;
   const totalPages = Math.ceil(totalTestCases / casesPerPage);
   const currentPage = Math.min(page, totalPages || 1);
   const startIndex = (currentPage - 1) * casesPerPage;
-  const visibleCases = safeTestCases.slice(
+  const visibleCases = sortedTestCases.slice(
     startIndex,
     startIndex + casesPerPage
   );

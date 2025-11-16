@@ -4,6 +4,7 @@ import { motion } from 'framer-motion';
 import { BarChart2, Layers, ListChecks, Cpu } from 'lucide-react';
 import FlowsChart from './components/FlowsChart';
 import TeamStats from './components/TeamStats';
+import { fetchWithAuth } from '@/lib/api';
 
 export default function AnalyticsPage() {
   const [overview, setOverview] = useState(null);
@@ -13,23 +14,20 @@ export default function AnalyticsPage() {
   const [selectedProject, setSelectedProject] = useState('');
   const [loading, setLoading] = useState(true);
 
-  // Fetch project list
+  // ---------------- Fetch project list ----------------
   useEffect(() => {
-    async function fetchProjects() {
+    async function fetchProjectsList() {
       try {
-        const res = await fetch('/api/projects/list', {
-          credentials: 'include',
-        });
-        const data = await res.json();
-        if (data.success) setProjects(data.projects);
+        const data = await fetchWithAuth('/api/projects/list');
+        if (data?.projects) setProjects(data.projects);
       } catch (err) {
         console.error('Error fetching projects:', err);
       }
     }
-    fetchProjects();
+    fetchProjectsList();
   }, []);
 
-  // Fetch analytics whenever selectedProject changes
+  // ---------------- Fetch analytics ----------------
   useEffect(() => {
     async function fetchAnalytics() {
       setLoading(true);
@@ -37,36 +35,31 @@ export default function AnalyticsPage() {
         const urlSuffix = selectedProject
           ? `?projectId=${selectedProject}`
           : '';
-        const [overviewRes, flowsRes, teamRes] = await Promise.all([
-          fetch(`/api/analytics/overview${urlSuffix}`, {
-            credentials: 'include',
-          }),
-          fetch(`/api/analytics/flows${urlSuffix}`, { credentials: 'include' }),
-          fetch(`/api/analytics/team${urlSuffix}`, { credentials: 'include' }),
+
+        // Fetch all analytics in parallel
+        const [overviewData, flowsData, teamData] = await Promise.all([
+          fetchWithAuth(`/api/analytics/overview${urlSuffix}`),
+          fetchWithAuth(`/api/analytics/flows${urlSuffix}`),
+          fetchWithAuth(`/api/analytics/team${urlSuffix}`),
         ]);
 
-        const overviewData = await overviewRes.json();
-        const flowsData = await flowsRes.json();
-        const teamData = await teamRes.json();
-        const teamStatsArray = teamData?.teamStats || [];
+        // Optimize email fetching
+        const userIds = (teamData?.teamStats || []).map((m) => m._id);
+        let emailsMap = {};
+        if (userIds.length) {
+          emailsMap = await fetchWithAuth('/api/users/getEmails', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ userIds }),
+          });
+        }
 
-        // Fetch emails for all team members
-        const userIds = teamStatsArray.map((member) => member._id);
-        const emailsRes = await fetch('/api/users/getEmails', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ userIds }),
-          credentials: 'include',
-        });
-
-        const emailsMap = await emailsRes.json(); // { userId: email, ... }
-
-        // Attach emails to team stats
-        const teamWithEmails = teamStatsArray.map((member) => ({
+        const teamWithEmails = (teamData?.teamStats || []).map((member) => ({
           ...member,
           displayEmail: emailsMap[member._id] || 'N/A',
         }));
 
+        // Update states
         setOverview(overviewData);
         setFlows(flowsData);
         setTeamStats(teamWithEmails);
