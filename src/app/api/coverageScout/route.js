@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import dbConnect from '../../../lib/mongoose';
+import ScoutSuggestion from '../../../models/ScoutSuggestion';
 import TestCase from '../../../models/testcase';
 import OpenAI from 'openai';
 import jwt from 'jsonwebtoken';
@@ -31,13 +32,22 @@ function createISTQBMockCase(
 
 function extractFlowName(requirement) {
   if (!requirement) return 'General Flow';
+
+  // If requirement already includes the word "Flow", use it directly (UI already formats)
+  if (requirement.toLowerCase().includes('flow')) {
+    return requirement.trim();
+  }
+
   const words = requirement
     .replace(/[^a-zA-Z0-9\s]/g, ' ')
     .split(/\s+/)
     .filter(Boolean);
+
   if (words.length === 0) return 'General Flow';
+
   if (words.length === 1)
     return `${words[0][0].toUpperCase()}${words[0].slice(1)} Flow`;
+
   return `${words[0][0].toUpperCase()}${words[0].slice(
     1
   )} ${words[1][0].toUpperCase()}${words[1].slice(1)} Flow`;
@@ -93,7 +103,7 @@ export async function POST(req) {
         { status: 400 }
       );
 
-    const flowName = extractFlowName(requirement);
+    const flowName = requirement.trim();
 
     // ---------------- Gather existing test cases ----------------
     const existingDocs = await TestCase.find(
@@ -205,6 +215,50 @@ Use bold for section titles.
     const uniqueSuggestions = candidateTestCases.filter(
       (tc) => !existingTestCasesSet.has(`${tc.title}|||${tc.expected}`)
     );
+    // ---------------- Save suggestions to ScoutSuggestion ----------------
+    // ---------------- Save or Append Suggestions ----------------
+    if (uniqueSuggestions.length > 0) {
+      const existingSuggestion = await ScoutSuggestion.findOne({
+        userId,
+        projectId: projectId || null,
+        flowName,
+      });
+
+      if (existingSuggestion) {
+        // Append new suggestions
+        existingSuggestion.suggestions.push(
+          ...uniqueSuggestions.map((tc) => ({
+            testCaseId: tc.testCaseId,
+            title: tc.title,
+            objective: tc.objective,
+            preconditions: tc.preconditions,
+            steps: tc.steps,
+            expected: tc.expected,
+            script: tc.script,
+            flowName: tc.flowName,
+          }))
+        );
+
+        await existingSuggestion.save();
+      } else {
+        // Create new entry
+        await ScoutSuggestion.create({
+          userId,
+          projectId: projectId || null,
+          flowName,
+          suggestions: uniqueSuggestions.map((tc) => ({
+            testCaseId: tc.testCaseId,
+            title: tc.title,
+            objective: tc.objective,
+            preconditions: tc.preconditions,
+            steps: tc.steps,
+            expected: tc.expected,
+            script: tc.script,
+            flowName: tc.flowName,
+          })),
+        });
+      }
+    }
 
     return NextResponse.json({
       success: true,
@@ -212,6 +266,124 @@ Use bold for section titles.
     });
   } catch (err) {
     console.error('❌ CoverageScout RAG error:', err);
+    return NextResponse.json(
+      { success: false, error: err.message || 'Failed' },
+      { status: 500 }
+    );
+  }
+}
+
+// ---------------- GET handler: return saved suggestions ----------------
+export async function GET(req) {
+  await dbConnect();
+
+  try {
+    const cookieStore = cookies();
+    const token = cookieStore.get('token')?.value;
+
+    if (!token)
+      return NextResponse.json(
+        { success: false, error: 'Unauthorized' },
+        { status: 401 }
+      );
+
+    const decoded = jwt.verify(token, process.env.JWT_SECRET);
+    const userId = decoded.userId;
+
+    const { searchParams } = new URL(req.url);
+    const projectId = searchParams.get('projectId') || null;
+    const flowName = searchParams.get('flowName');
+
+    if (!flowName) {
+      return NextResponse.json(
+        { success: false, error: 'Missing flowName' },
+        { status: 400 }
+      );
+    }
+
+    const doc = await ScoutSuggestion.findOne({
+      userId,
+      projectId: projectId || null,
+      flowName,
+    });
+
+    return NextResponse.json({
+      success: true,
+      suggestions: doc?.suggestions || [],
+    });
+  } catch (err) {
+    console.error('❌ GET CoverageScout error:', err);
+    return NextResponse.json(
+      { success: false, error: err.message || 'Failed' },
+      { status: 500 }
+    );
+  }
+}
+
+// ---------------- DELETE handler ----------------
+export async function DELETE(req) {
+  await dbConnect();
+
+  try {
+    const cookieStore = cookies();
+    const token = cookieStore.get('token')?.value;
+
+    if (!token)
+      return NextResponse.json(
+        { success: false, error: 'Unauthorized' },
+        { status: 401 }
+      );
+
+    const decoded = jwt.verify(token, process.env.JWT_SECRET);
+    const userId = decoded.userId;
+
+    const { testCaseId, projectId, flowName } = await req.json();
+
+    if (!testCaseId || !flowName) {
+      return NextResponse.json(
+        { success: false, error: 'Missing testCaseId or flowName' },
+        { status: 400 }
+      );
+    }
+
+    const doc = await ScoutSuggestion.findOne({
+      userId,
+      projectId: projectId || null,
+      flowName,
+    });
+
+    if (!doc) {
+      return NextResponse.json(
+        { success: false, error: 'Suggestion not found' },
+        { status: 404 }
+      );
+    }
+
+    // Remove the test case from suggestions
+    doc.suggestions = doc.suggestions.filter(
+      (tc) => tc.testCaseId !== testCaseId
+    );
+
+    // If no suggestions remain → delete the entire document
+    if (doc.suggestions.length === 0) {
+      await ScoutSuggestion.deleteOne({ _id: doc._id });
+      return NextResponse.json({
+        success: true,
+        deletedDocument: true,
+        suggestions: [],
+      });
+    }
+
+    // Otherwise → save normally
+    await doc.save();
+
+    return NextResponse.json({
+      success: true,
+      deletedDocument: false,
+      suggestions: doc.suggestions,
+    });
+  } catch (err) {
+    console.error('❌ DELETE CoverageScout error:', err);
     return NextResponse.json(
       { success: false, error: err.message || 'Failed' },
       { status: 500 }

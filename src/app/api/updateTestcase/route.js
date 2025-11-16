@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import dbConnect from '../../../lib/mongoose';
 import TestCase from '../../../models/testcase';
 import jwt from 'jsonwebtoken';
+import { v4 as uuidv4 } from 'uuid';
 
 // ---------------- Helper: verify JWT ----------------
 function verifyAuthToken(req) {
@@ -113,7 +114,11 @@ export async function PATCH(req) {
     // ---------------- Update editable fields ----------------
     const tc = doc.testCases[index];
 
-    if (!tc.testCaseId) tc.testCaseId = testCaseId; // safety for older docs
+    // Ensure every test case has a UUID
+    if (!tc.testCaseId || /^\d+$/.test(tc.testCaseId)) {
+      tc.testCaseId = uuidv4();
+    }
+
     if (updatedTestCase.title !== undefined) tc.title = updatedTestCase.title;
     if (updatedTestCase.steps !== undefined) tc.steps = updatedTestCase.steps;
     if (updatedTestCase.expected !== undefined)
@@ -129,17 +134,8 @@ export async function PATCH(req) {
 
     tc.updatedAt = new Date();
 
-    // ---------------- Safe sorting for backward compatibility ----------------
-    doc.testCases.sort((a, b) => {
-      // Old numeric IDs TC-### => sort numerically
-      if (a.testCaseId.startsWith('TC-') && b.testCaseId.startsWith('TC-')) {
-        const numA = parseInt(a.testCaseId.split('-')[1], 10);
-        const numB = parseInt(b.testCaseId.split('-')[1], 10);
-        return numA - numB;
-      }
-      // Otherwise, sort by creation date for UUIDs
-      return new Date(a.createdAt) - new Date(b.createdAt);
-    });
+    // ---------------- Safe sorting ----------------
+    doc.testCases.sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt));
 
     await doc.save();
 

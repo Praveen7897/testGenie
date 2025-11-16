@@ -1,5 +1,5 @@
 'use client';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { fetchWithAuth } from '@/lib/api';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -11,7 +11,6 @@ export default function ProjectDetail() {
   const [project, setProject] = useState(null);
   const [memberEmail, setMemberEmail] = useState('');
   const [allUsersMaster, setAllUsersMaster] = useState([]); // Preloaded users
-  const [allUsers, setAllUsers] = useState([]); // Filtered per project
   const [currentUser, setCurrentUser] = useState(null);
   const [loading, setLoading] = useState(true);
 
@@ -39,34 +38,28 @@ export default function ProjectDetail() {
     loadData();
   }, [id]);
 
-  // ---------------- Load all users once ----------------
-  useEffect(() => {
-    async function loadAllUsersOnce() {
-      try {
-        const data = await fetchWithAuth('/api/users/getEmails', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ userIds: [] }),
-        });
-        setAllUsersMaster(Object.values(data || {}));
-      } catch (err) {
-        console.error('❌ Failed to load all users:', err);
-      }
+  // ---------------- Load all users once (lazy load on dropdown focus) ----------------
+  async function loadAllUsersOnce() {
+    if (allUsersMaster.length) return; // already loaded
+    try {
+      const data = await fetchWithAuth('/api/users/getEmails', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ userIds: [] }),
+      });
+      setAllUsersMaster(Object.values(data || {}));
+    } catch (err) {
+      console.error('❌ Failed to load all users:', err);
     }
-    loadAllUsersOnce();
-  }, []);
+  }
 
-  // ---------------- Filter users for current project ----------------
-  useEffect(() => {
-    if (!project || !currentUser || !allUsersMaster.length) return;
-
-    const existingMemberEmails = project.members?.map((m) => m.email) || [];
-    const filteredUsers = allUsersMaster.filter(
-      (email) =>
-        email !== currentUser.email && !existingMemberEmails.includes(email)
+  // ---------------- Filter users for current project (memoized) ----------------
+  const filteredUsers = useMemo(() => {
+    if (!project || !currentUser || !allUsersMaster.length) return [];
+    const existingEmails = project.members?.map((m) => m.email) || [];
+    return allUsersMaster.filter(
+      (email) => email !== currentUser.email && !existingEmails.includes(email)
     );
-
-    setAllUsers(filteredUsers);
   }, [project, currentUser, allUsersMaster]);
 
   // ---------------- Update edit data when project changes ----------------
@@ -298,13 +291,14 @@ export default function ProjectDetail() {
               className="flex-1 border rounded-xl p-3 focus:outline-none focus:ring-2 focus:ring-blue-500"
               value={memberEmail}
               onChange={(e) => setMemberEmail(e.target.value)}
+              onFocus={loadAllUsersOnce} // lazy load
             >
               <option value="">
-                {allUsers.length > 0
+                {filteredUsers.length > 0
                   ? 'Select user to add'
                   : 'No users available'}
               </option>
-              {allUsers.map((email) => (
+              {filteredUsers.map((email) => (
                 <option key={email} value={email}>
                   {email}
                 </option>
@@ -312,7 +306,7 @@ export default function ProjectDetail() {
             </select>
             <button
               onClick={handleAddMember}
-              disabled={allUsers.length === 0}
+              disabled={filteredUsers.length === 0}
               className="bg-blue-600 text-white px-5 py-2 rounded-xl hover:bg-blue-700 transition"
             >
               Add

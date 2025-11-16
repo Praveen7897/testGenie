@@ -1,8 +1,9 @@
 import dbConnect from '../../../lib/mongoose';
 import TestCase from '../../../models/testcase';
+import Project from '../../../models/Project'; // Project model
 import { NextResponse } from 'next/server';
 import jwt from 'jsonwebtoken';
-import { v4 as uuidv4 } from 'uuid'; // ✅ UUID
+import { v4 as uuidv4 } from 'uuid';
 
 // ---------------- Helper: verify JWT ----------------
 function verifyAuthToken(req) {
@@ -64,6 +65,7 @@ function extractFlowName(requirement = '', title = '', expected = '') {
   if (!words.length) return 'General Flow';
   if (words.length === 1)
     return `${words[0][0].toUpperCase() + words[0].slice(1)} Flow`;
+
   return `${words[0][0].toUpperCase() + words[0].slice(1)} ${
     words[1][0].toUpperCase() + words[1].slice(1)
   } Flow`;
@@ -95,10 +97,33 @@ export async function POST(req) {
       );
     }
 
-    // ✅ Scope filter per project or user
+    // ⭐ FIX: Ensure project exists AND belongs to the user
+    if (projectId) {
+      const project = await Project.findById(projectId);
+
+      if (!project) {
+        return NextResponse.json(
+          { success: false, error: 'Project does not exist' },
+          { status: 404 }
+        );
+      }
+
+      // ⭐ NEW: Check ownership — BACKWARDS COMPAT SAFE
+      if (project.userId.toString() !== userId) {
+        return NextResponse.json(
+          {
+            success: false,
+            error: 'You do not have access to this project',
+          },
+          { status: 403 }
+        );
+      }
+    }
+
+    // Scope filter per project or user
     const filter = projectId ? { projectId } : { userId, projectId: null };
 
-    // ✅ Count all existing testcases in the same project/user scope
+    // Count previous testcases
     const previousDocs = await TestCase.find(filter);
     const totalPreviousCases = previousDocs.reduce(
       (sum, doc) =>
@@ -106,33 +131,49 @@ export async function POST(req) {
       0
     );
 
-    // ✅ Prepare new testcase data
+    const isUUID = (id) =>
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
+        id
+      );
+
+    // Pick ID (UUID → AI, Timestamp → Manual)
+    const id = testCase.testCaseId || Date.now().toString();
+
+    // Auto detect source
+    const source = isUUID(id) ? 'ai' : 'manual';
+
+    // Build steps cleanly
+    const steps = Array.isArray(testCase.steps)
+      ? testCase.steps
+      : testCase.stepsText
+      ? testCase.stepsText
+          .split('\n')
+          .map((s) => s.trim())
+          .filter(Boolean)
+      : [];
+
     const tcToInsert = {
-      testCaseId: testCase.testCaseId || uuidv4(), // ✅ Use UUID if not already set (backward compatible)
+      testCaseId: id,
       title: testCase.title,
       objective: testCase.objective || '',
       preconditions: Array.isArray(testCase.preconditions)
         ? testCase.preconditions
         : [],
-      steps: Array.isArray(testCase.steps)
-        ? testCase.steps
-        : testCase.stepsText
-        ? testCase.stepsText
-            .split('\n')
-            .map((s) => s.trim())
-            .filter(Boolean)
-        : [],
+      steps,
       expected: testCase.expected || '',
       script: testCase.script || '',
-      flowName: extractFlowName(requirement, testCase.title, testCase.expected),
+      flowName:
+        testCase.flowName && testCase.flowName.trim().length > 0
+          ? testCase.flowName.trim()
+          : extractFlowName(requirement, testCase.title, testCase.expected),
       createdAt: new Date(),
       updatedAt: new Date(),
-      source: 'manual',
+      source,
       userId,
       projectId: projectId || null,
     };
 
-    // ✅ Duplicate check per project scope
+    // Duplicate check
     const dup = await TestCase.findOne({
       ...(projectId ? { projectId } : { userId, projectId: null }),
       $or: [
@@ -148,7 +189,7 @@ export async function POST(req) {
       );
     }
 
-    // ✅ Find doc for the same requirement & scope
+    // Find existing document for the requirement
     let doc = await TestCase.findOne(
       projectId
         ? { projectId, requirement }
@@ -156,11 +197,9 @@ export async function POST(req) {
     );
 
     if (doc) {
-      // ✅ Always insert new testcase on top (like AI route)
       doc.testCases.unshift(tcToInsert);
       await doc.save();
     } else {
-      // ✅ If no doc for requirement, create a new one
       const newDoc = projectId
         ? { projectId, requirement, testCases: [tcToInsert] }
         : { userId, projectId: null, requirement, testCases: [tcToInsert] };
