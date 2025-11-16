@@ -118,28 +118,47 @@ export async function POST(req) {
       0
     );
 
-    // Prepare new testcase
+    const isUUID = (id) =>
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
+        id
+      );
+
+    // Pick ID (UUID → AI, Timestamp → Manual)
+    const id = testCase.testCaseId || Date.now().toString();
+
+    // Auto detect source
+    const source = isUUID(id) ? 'ai' : 'manual';
+
+    // Build steps cleanly
+    const steps = Array.isArray(testCase.steps)
+      ? testCase.steps
+      : testCase.stepsText
+      ? testCase.stepsText
+          .split('\n')
+          .map((s) => s.trim())
+          .filter(Boolean)
+      : [];
+
     const tcToInsert = {
-      testCaseId: uuidv4(),
+      testCaseId: id,
       title: testCase.title,
       objective: testCase.objective || '',
       preconditions: Array.isArray(testCase.preconditions)
         ? testCase.preconditions
         : [],
-      steps: Array.isArray(testCase.steps)
-        ? testCase.steps
-        : testCase.stepsText
-        ? testCase.stepsText
-            .split('\n')
-            .map((s) => s.trim())
-            .filter(Boolean)
-        : [],
+      steps,
       expected: testCase.expected || '',
       script: testCase.script || '',
-      flowName: extractFlowName(requirement, testCase.title, testCase.expected),
+
+      // ✅ New logic: keep incoming flowName, else auto-generate
+      flowName:
+        testCase.flowName && testCase.flowName.trim().length > 0
+          ? testCase.flowName.trim()
+          : extractFlowName(requirement, testCase.title, testCase.expected),
+
       createdAt: new Date(),
       updatedAt: new Date(),
-      source: 'manual',
+      source,
       userId,
       projectId: projectId || null,
     };

@@ -225,17 +225,6 @@ export default function Dashboard() {
     );
     setGeneratedScripts({});
     setPage(1);
-
-    // Re-fetch latest test cases
-    try {
-      const { testCases: fetchedCases } = await api.fetchTestCases({
-        userId,
-        projectId,
-      });
-      setTestCases(sortTestCases(fetchedCases));
-    } catch (err) {
-      console.error('Error fetching test cases after manual addition:', err);
-    }
   };
 
   // --- Pagination calculation ---

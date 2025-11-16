@@ -1,4 +1,3 @@
-// src/app/dashboard/coverage-scout/page.js
 'use client';
 
 import { useState, useEffect } from 'react';
@@ -10,21 +9,44 @@ import ProjectSelector from '../components/ProjectSelector';
 import FlowSelector from '../components/FlowSelector';
 import ScoutTestCaseList from './components/ScoutTestCaseList';
 
+// ------------------------
+// LOCAL STORAGE KEYS
+// ------------------------
+const PROJECT_KEY = 'coverageScout:selectedProject';
+const FLOW_KEY = 'coverageScout:selectedFlow'; // will be used as FLOW_KEY:projectId
+
 export default function CoverageScoutPage() {
   const { projects, currentProject, setCurrentProject, userId } =
     useDashboard();
   const [flows, setFlows] = useState([]);
   const [currentFlow, setCurrentFlow] = useState('');
   const [loadingFlows, setLoadingFlows] = useState(false);
+
   const [suggestions, setSuggestions] = useState([]);
   const [scouting, setScouting] = useState(false);
 
   const [page, setPage] = useState(1);
   const casesPerPage = 5;
 
-  // Load flows (even if no project)
+  // ------------------------------
+  // RESTORE PROJECT ON PAGE LOAD
+  // ------------------------------
+  useEffect(() => {
+    const savedProjectId = localStorage.getItem(PROJECT_KEY);
+    if (savedProjectId && projects.length > 0) {
+      const found = projects.find((p) => p._id === savedProjectId);
+      if (found) {
+        setCurrentProject(found); // do NOT remove, backward compatibility
+      }
+    }
+  }, [projects]);
+
+  // ------------------------------
+  // LOAD FLOWS (NORMAL FLOW)
+  // ------------------------------
   useEffect(() => {
     const projectId = currentProject?._id || null;
+
     setLoadingFlows(true);
     fetchFlows(projectId)
       .then((res) => setFlows(res.flows || []))
@@ -32,20 +54,42 @@ export default function CoverageScoutPage() {
       .finally(() => setLoadingFlows(false));
   }, [currentProject]);
 
-  // Load persisted suggestions when flow changes
+  // ------------------------------
+  // RESTORE FLOW FOR SELECTED PROJECT
+  // ------------------------------
+  useEffect(() => {
+    const projectId = currentProject?._id;
+
+    if (!projectId) {
+      setCurrentFlow('');
+      return;
+    }
+
+    // Restore flow for this project
+    const savedFlow = localStorage.getItem(`${FLOW_KEY}:${projectId}`);
+    setCurrentFlow(savedFlow || '');
+  }, [currentProject]);
+
+  // ------------------------------
+  // LOAD EXISTING SUGGESTIONS
+  // ------------------------------
   useEffect(() => {
     const loadSuggestions = async () => {
       if (!currentFlow) {
         setSuggestions([]);
         return;
       }
+
       try {
         const projectId = currentProject?._id || null;
+
         const q = new URLSearchParams({
           projectId: projectId || '',
           flowName: currentFlow,
         });
+
         const res = await fetchWithAuth(`/api/coverageScout?${q.toString()}`);
+
         if (res.success) {
           setSuggestions(res.suggestions || []);
           setPage(1);
@@ -61,24 +105,40 @@ export default function CoverageScoutPage() {
     loadSuggestions();
   }, [currentFlow, currentProject]);
 
+  // ------------------------------
+  // PROJECT CHANGE HANDLER (PERSIST)
+  // ------------------------------
   const handleProjectChange = (projectId) => {
-    const selected = projects.find((p) => p._id === projectId);
-    setCurrentProject(selected || null);
+    const selected = projects.find((p) => p._id === projectId) || null;
+
+    setCurrentProject(selected); // backward compatible
+
+    // persist project
+    if (selected?._id) {
+      localStorage.setItem(PROJECT_KEY, selected._id);
+    } else {
+      localStorage.removeItem(PROJECT_KEY);
+    }
+
     setSuggestions([]);
     setCurrentFlow('');
     setPage(1);
   };
 
-  // Scout suggestions (POST -> server generates, persists in ScoutSuggestion)
+  // ------------------------------
+  // SCOUT NEW SUGGESTIONS
+  // ------------------------------
   const handleScout = async () => {
     if (!currentFlow) return;
+
     setScouting(true);
     try {
       const projectId = currentProject?._id || null;
       const payload = {
-        requirement: currentFlow, // using flow as requirement for now
+        requirement: currentFlow,
         projectId,
       };
+
       const res = await fetchWithAuth('/api/coverageScout', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -86,20 +146,12 @@ export default function CoverageScoutPage() {
       });
 
       if (res.success) {
-        // Append newly returned suggestions to local state
         const newOnes = res.testCases || [];
         setSuggestions((prev) => {
-          // dedupe locally by testCaseId
           const ids = new Set(prev.map((p) => p.testCaseId));
-          const merged = [
-            ...prev,
-            ...newOnes.filter((n) => !ids.has(n.testCaseId)),
-          ];
-          return merged;
+          return [...prev, ...newOnes.filter((n) => !ids.has(n.testCaseId))];
         });
         setPage(1);
-      } else {
-        console.warn('No new suggestions returned:', res.error);
       }
     } catch (err) {
       console.error('Scout failed:', err);
@@ -108,7 +160,9 @@ export default function CoverageScoutPage() {
     }
   };
 
-  // Accept: Save to main TestCase via existing manualTestcase API, then remove suggestion from ScoutSuggestion (DELETE)
+  // ------------------------------
+  // ACCEPT SUGGESTION
+  // ------------------------------
   const acceptSuggestion = async (tc) => {
     try {
       const mappedTC = {
@@ -120,7 +174,7 @@ export default function CoverageScoutPage() {
         expected: tc.expected || '',
       };
 
-      // 1️⃣ Add to main TestCase collection
+      // add to main TestCase
       const manualRes = await fetchWithAuth('/api/manualTestcase', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -133,8 +187,8 @@ export default function CoverageScoutPage() {
       });
 
       if (manualRes.success) {
-        // 2️⃣ Remove from ScoutSuggestion
-        const deleteRes = await fetchWithAuth('/api/coverageScout', {
+        // delete from ScoutSuggestion
+        await fetchWithAuth('/api/coverageScout', {
           method: 'DELETE',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -144,22 +198,22 @@ export default function CoverageScoutPage() {
           }),
         });
 
-        if (deleteRes.success) {
-          // 3️⃣ Update UI
-          setSuggestions((prev) =>
-            prev.filter((s) => s.testCaseId !== tc.testCaseId)
-          );
-        }
+        // update UI
+        setSuggestions((prev) =>
+          prev.filter((s) => s.testCaseId !== tc.testCaseId)
+        );
       }
     } catch (err) {
       console.error('Accept suggestion failed:', err);
     }
   };
 
-  // Ignore: just remove from persisted suggestions
+  // ------------------------------
+  // IGNORE SUGGESTION
+  // ------------------------------
   const ignoreSuggestion = async (tc) => {
     try {
-      const deleteRes = await fetchWithAuth('/api/coverageScout', {
+      await fetchWithAuth('/api/coverageScout', {
         method: 'DELETE',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -169,11 +223,9 @@ export default function CoverageScoutPage() {
         }),
       });
 
-      if (deleteRes.success) {
-        setSuggestions((prev) =>
-          prev.filter((s) => s.testCaseId !== tc.testCaseId)
-        );
-      }
+      setSuggestions((prev) =>
+        prev.filter((s) => s.testCaseId !== tc.testCaseId)
+      );
     } catch (err) {
       console.error('Ignore suggestion failed:', err);
     }
@@ -183,8 +235,9 @@ export default function CoverageScoutPage() {
     <div className="p-8 max-w-5xl mx-auto">
       <h1 className="text-3xl font-bold mb-8 text-gray-900">Coverage Scout</h1>
 
-      {/* Horizontal toolbar with modern SaaS style */}
+      {/* Toolbar */}
       <div className="flex flex-wrap gap-4 mb-8 items-end">
+        {/* Project Selector */}
         <motion.div
           initial={{ y: 10, opacity: 0 }}
           animate={{ y: 0, opacity: 1 }}
@@ -195,10 +248,10 @@ export default function CoverageScoutPage() {
             projects={projects}
             currentProject={currentProject}
             onChange={handleProjectChange}
-            className="shadow-sm rounded-md border border-gray-200 focus:ring-2 focus:ring-blue-500 transition"
           />
         </motion.div>
 
+        {/* Flow Selector */}
         <motion.div
           initial={{ y: 10, opacity: 0 }}
           animate={{ y: 0, opacity: 1 }}
@@ -208,15 +261,22 @@ export default function CoverageScoutPage() {
           <FlowSelector
             flows={flows}
             currentFlow={currentFlow}
-            onChange={setCurrentFlow}
             disabled={loadingFlows || flows.length === 0}
             placeholder={
               flows.length === 0 ? 'No flows available' : 'Select Flow'
             }
-            className="shadow-sm rounded-md border border-gray-200 focus:ring-2 focus:ring-blue-500 transition"
+            onChange={(flow) => {
+              setCurrentFlow(flow);
+
+              const projectId = currentProject?._id;
+              if (projectId) {
+                localStorage.setItem(`${FLOW_KEY}:${projectId}`, flow);
+              }
+            }}
           />
         </motion.div>
 
+        {/* Scout Button */}
         <motion.button
           initial={{ y: 20, opacity: 0 }}
           animate={{ y: 0, opacity: 1 }}

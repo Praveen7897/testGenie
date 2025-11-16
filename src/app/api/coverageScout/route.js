@@ -103,7 +103,7 @@ export async function POST(req) {
         { status: 400 }
       );
 
-    const flowName = extractFlowName(requirement);
+    const flowName = requirement.trim();
 
     // ---------------- Gather existing test cases ----------------
     const existingDocs = await TestCase.find(
@@ -363,9 +363,25 @@ export async function DELETE(req) {
     doc.suggestions = doc.suggestions.filter(
       (tc) => tc.testCaseId !== testCaseId
     );
+
+    // If no suggestions remain → delete the entire document
+    if (doc.suggestions.length === 0) {
+      await ScoutSuggestion.deleteOne({ _id: doc._id });
+      return NextResponse.json({
+        success: true,
+        deletedDocument: true,
+        suggestions: [],
+      });
+    }
+
+    // Otherwise → save normally
     await doc.save();
 
-    return NextResponse.json({ success: true, suggestions: doc.suggestions });
+    return NextResponse.json({
+      success: true,
+      deletedDocument: false,
+      suggestions: doc.suggestions,
+    });
   } catch (err) {
     console.error('❌ DELETE CoverageScout error:', err);
     return NextResponse.json(

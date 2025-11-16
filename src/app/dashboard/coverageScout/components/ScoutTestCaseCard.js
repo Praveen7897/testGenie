@@ -1,29 +1,50 @@
 'use client';
 import React from 'react';
 
-export default function ScoutTestCaseCard({ testCase, onAccept, onIgnore }) {
+export default function ScoutTestCaseCard({
+  testCase,
+  onAccept,
+  onIgnore,
+  loadingAccept,
+  loadingIgnore,
+}) {
   return (
-    <div className="border p-4 rounded-lg shadow-sm mb-4">
+    <div className="border p-4 rounded-lg shadow-sm mb-4 bg-white">
       <h3 className="font-semibold text-lg">{testCase.title}</h3>
-      {testCase.steps?.length && (
+
+      {testCase.steps?.length > 0 && (
         <ol className="list-decimal ml-5 mt-2 text-gray-700">
           {testCase.steps.map((step, i) => (
             <li key={i}>{step}</li>
           ))}
         </ol>
       )}
+
       <div className="flex gap-2 mt-3">
+        {/* ACCEPT BUTTON */}
         <button
-          onClick={() => onAccept(testCase)}
-          className="bg-green-600 text-white px-3 py-1 rounded hover:bg-green-700"
+          onClick={onAccept}
+          disabled={loadingAccept || loadingIgnore}
+          className={`px-3 py-1 rounded text-white transition ${
+            loadingAccept
+              ? 'bg-green-300 cursor-not-allowed'
+              : 'bg-green-600 hover:bg-green-700'
+          }`}
         >
-          Accept
+          {loadingAccept ? 'Accepting…' : 'Accept'}
         </button>
+
+        {/* IGNORE BUTTON */}
         <button
-          onClick={() => onIgnore(testCase)}
-          className="bg-red-600 text-white px-3 py-1 rounded hover:bg-red-700"
+          onClick={onIgnore}
+          disabled={loadingAccept || loadingIgnore}
+          className={`px-3 py-1 rounded text-white transition ${
+            loadingIgnore
+              ? 'bg-red-300 cursor-not-allowed'
+              : 'bg-red-600 hover:bg-red-700'
+          }`}
         >
-          Ignore
+          {loadingIgnore ? 'Ignoring…' : 'Ignore'}
         </button>
       </div>
     </div>
