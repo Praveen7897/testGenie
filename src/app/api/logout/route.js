@@ -1,11 +1,18 @@
-import { clearSessionCookie } from '../../../lib/auth';
+import { cookies } from 'next/headers';
 
 export async function POST() {
-  clearSessionCookie();
-  return new Response(
-    JSON.stringify({ success: true, message: 'Logged out' }),
-    {
-      status: 200,
-    }
+  const cookieStore = cookies();
+
+  cookieStore.set({
+    name: 'token',
+    value: '',
+    httpOnly: true,
+    path: '/',
+    maxAge: 0,
+  });
+
+  return Response.json(
+    { success: true, message: 'Logged out' },
+    { status: 200 }
   );
 }
