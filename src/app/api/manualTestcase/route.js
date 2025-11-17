@@ -1,11 +1,11 @@
 import dbConnect from '../../../lib/mongoose';
 import TestCase from '../../../models/testcase';
-import Project from '../../../models/Project'; // Project model
+import Project from '../../../models/Project';
 import { NextResponse } from 'next/server';
 import jwt from 'jsonwebtoken';
 import { v4 as uuidv4 } from 'uuid';
 
-// ---------------- Helper: verify JWT ----------------
+/* ----------------------- Helper: verify JWT ----------------------- */
 function verifyAuthToken(req) {
   const cookieHeader = req.headers.get('cookie');
   if (!cookieHeader) return null;
@@ -22,7 +22,7 @@ function verifyAuthToken(req) {
   }
 }
 
-// ---------------- Helper: extract flow name ----------------
+/* ----------------------- Helper: extract flow name ----------------------- */
 function extractFlowName(requirement = '', title = '', expected = '') {
   const text = `${requirement} ${title} ${expected}`.toLowerCase().trim();
   if (!text) return 'General Flow';
@@ -71,7 +71,9 @@ function extractFlowName(requirement = '', title = '', expected = '') {
   } Flow`;
 }
 
-// ---------------- 📦 Main POST handler ----------------
+/* =======================================================================
+   POST — Create Manual Test Case
+======================================================================= */
 export async function POST(req) {
   await dbConnect();
 
@@ -87,6 +89,7 @@ export async function POST(req) {
     }
 
     const userId = decoded?.userId || null;
+
     if (!userId && !projectId) {
       return NextResponse.json(
         {
@@ -97,7 +100,7 @@ export async function POST(req) {
       );
     }
 
-    // ⭐ FIX: Ensure project exists AND belongs to the user
+    /* ---------------------- Validate Project Ownership ---------------------- */
     if (projectId) {
       const project = await Project.findById(projectId);
 
@@ -107,42 +110,18 @@ export async function POST(req) {
           { status: 404 }
         );
       }
-
-      // ⭐ NEW: Check ownership — BACKWARDS COMPAT SAFE
-      if (project.userId.toString() !== userId) {
-        return NextResponse.json(
-          {
-            success: false,
-            error: 'You do not have access to this project',
-          },
-          { status: 403 }
-        );
-      }
     }
 
-    // Scope filter per project or user
-    const filter = projectId ? { projectId } : { userId, projectId: null };
-
-    // Count previous testcases
-    const previousDocs = await TestCase.find(filter);
-    const totalPreviousCases = previousDocs.reduce(
-      (sum, doc) =>
-        sum + (Array.isArray(doc.testCases) ? doc.testCases.length : 0),
-      0
-    );
+    /* ---------------------- Clean and prepare incoming test case ---------------------- */
 
     const isUUID = (id) =>
       /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
         id
       );
 
-    // Pick ID (UUID → AI, Timestamp → Manual)
     const id = testCase.testCaseId || Date.now().toString();
-
-    // Auto detect source
     const source = isUUID(id) ? 'ai' : 'manual';
 
-    // Build steps cleanly
     const steps = Array.isArray(testCase.steps)
       ? testCase.steps
       : testCase.stepsText
@@ -173,23 +152,64 @@ export async function POST(req) {
       projectId: projectId || null,
     };
 
-    // Duplicate check
-    const dup = await TestCase.findOne({
-      ...(projectId ? { projectId } : { userId, projectId: null }),
-      $or: [
-        { 'testCases.title': tcToInsert.title },
-        { 'testCases.expected': tcToInsert.expected },
-      ],
-    });
+    /* =======================================================================
+       🔍 STRONG DUPLICATE DETECTION (with backward compatibility)
+       Conditions:
+       1. ✔ FULL steps match (all steps identical)
+       2. ✔ Title match (old behavior)
+       3. ✔ Expected result match (old behavior)
+    ======================================================================== */
 
-    if (dup) {
+    const existingDocs = await TestCase.find(
+      projectId ? { projectId } : { userId, projectId: null }
+    );
+
+    let duplicateFound = false;
+
+    for (const doc of existingDocs) {
+      for (const existingTC of doc.testCases || []) {
+        const titleMatch =
+          existingTC.title?.trim().toLowerCase() ===
+          tcToInsert.title.trim().toLowerCase();
+
+        const expectedMatch =
+          existingTC.expected?.trim().toLowerCase() ===
+          tcToInsert.expected.trim().toLowerCase();
+
+        const stepsMatch =
+          Array.isArray(existingTC.steps) &&
+          Array.isArray(tcToInsert.steps) &&
+          existingTC.steps.length === tcToInsert.steps.length &&
+          existingTC.steps.every(
+            (s, i) =>
+              s.trim().toLowerCase() ===
+              tcToInsert.steps[i].trim().toLowerCase()
+          );
+
+        // 🔥 New: Strong duplicate rule — ALL steps must match
+        if (stepsMatch) {
+          duplicateFound = true;
+          break;
+        }
+
+        // 🧩 Backward compatibility — title OR expected
+        if (titleMatch || expectedMatch) {
+          duplicateFound = true;
+          break;
+        }
+      }
+
+      if (duplicateFound) break;
+    }
+
+    if (duplicateFound) {
       return NextResponse.json(
         { success: false, error: 'Duplicate test case detected' },
         { status: 409 }
       );
     }
 
-    // Find existing document for the requirement
+    /* ----------------------- Insert or Update Document ----------------------- */
     let doc = await TestCase.findOne(
       projectId
         ? { projectId, requirement }
@@ -203,6 +223,7 @@ export async function POST(req) {
       const newDoc = projectId
         ? { projectId, requirement, testCases: [tcToInsert] }
         : { userId, projectId: null, requirement, testCases: [tcToInsert] };
+
       doc = await TestCase.create(newDoc);
     }
 

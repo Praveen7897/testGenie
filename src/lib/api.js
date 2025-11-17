@@ -1,5 +1,3 @@
-// src/lib/api.js
-
 // ✅ Utility to handle fetch with credentials
 export async function fetchWithAuth(url, options = {}) {
   const res = await fetch(url, {
@@ -16,11 +14,20 @@ export async function fetchWithAuth(url, options = {}) {
 
   if (!res.ok) {
     // Throw the backend error message if available
-    const message = data?.error || `Request failed with status ${res.status}`;
+    const message =
+      (data && typeof data.error === 'string' && data.error) ||
+      `Request failed with status ${res.status}`;
     throw new Error(message);
   }
 
   return data;
+}
+
+export async function logoutUser() {
+  return fetch('/api/logout', {
+    method: 'POST',
+    credentials: 'include',
+  });
 }
 
 // ------------------------------

@@ -69,6 +69,33 @@ async function callOpenAIWithRetry(prompt, retries = 3, delay = 2000) {
   }
 }
 
+/* ----------------------- NEW Duplicate Detection (Primary) ----------------------- */
+function isFullStepDuplicate(existingTC, newTC) {
+  if (!existingTC || !newTC) return false;
+  if (existingTC.flowName !== newTC.flowName) return false;
+
+  if (!Array.isArray(existingTC.steps) || !Array.isArray(newTC.steps)) {
+    return false;
+  }
+
+  if (existingTC.steps.length !== newTC.steps.length) return false;
+
+  return existingTC.steps.every(
+    (step, i) =>
+      step.trim().toLowerCase() === newTC.steps[i].trim().toLowerCase()
+  );
+}
+
+/* ----------------------- OLD Backwards Compatibility Check ----------------------- */
+function isOldStyleDuplicate(existingTC, newTC) {
+  return (
+    existingTC.title?.trim().toLowerCase() ===
+      newTC.title?.trim().toLowerCase() ||
+    existingTC.expected?.trim().toLowerCase() ===
+      newTC.expected?.trim().toLowerCase()
+  );
+}
+
 /* =======================================================================
    POST — Generate Test Cases
 ======================================================================= */
@@ -207,20 +234,22 @@ Separate each test case with: "---"
         .filter(Boolean);
     }
 
-    /* ------------------------ Remove Duplicates ------------------------ */
-    const nonDuplicateTestCases = [];
-    for (const tc of candidateTestCases) {
-      const existing = await TestCase.findOne({
-        ...(projectId ? { projectId } : { userId, projectId: null }),
-        $or: [
-          { 'testCases.title': tc.title },
-          { 'testCases.expected': tc.expected },
-        ],
-      });
+    /* ------------------------ Duplicate Removal ------------------------ */
+    const allExistingTestCases = previousDocs.flatMap((d) => d.testCases || []);
 
-      if (!existing) nonDuplicateTestCases.push(tc);
+    const nonDuplicateTestCases = [];
+
+    for (const newTC of candidateTestCases) {
+      const duplicate = allExistingTestCases.some(
+        (existingTC) =>
+          isFullStepDuplicate(existingTC, newTC) || // NEW strict step match
+          isOldStyleDuplicate(existingTC, newTC) // old compatibility
+      );
+
+      if (!duplicate) nonDuplicateTestCases.push(newTC);
     }
 
+    /* ------------------------ No New Test Cases ------------------------ */
     if (nonDuplicateTestCases.length === 0) {
       return NextResponse.json({
         success: true,
