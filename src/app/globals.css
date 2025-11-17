@@ -1,10 +1,12 @@
 @import "tailwindcss";
 
+/* Light mode */
 :root {
   --background: #ffffff;
   --foreground: #171717;
 }
 
+/* Tailwind theme glue */
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -12,22 +14,22 @@
   --font-mono: var(--font-geist-mono);
 }
 
+/* Dark mode (soft, pleasant SaaS-style) */
 @media (prefers-color-scheme: dark) {
   :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+    --background: #121418;  /* Replaces harsh #0a0a0a */
+    --foreground: #e5e7eb;  /* Soft text */
   }
 }
 
+/* Apply theme */
 body {
   background: var(--background);
   color: var(--foreground);
   font-family: Arial, Helvetica, sans-serif;
 }
 
-/* ---------------------------------------- */
-/* FIX: Make text dark + consistent on iOS  */
-/* ---------------------------------------- */
+/* Make text look crisp on all browsers */
 html,
 body {
   -webkit-font-smoothing: antialiased;
@@ -35,7 +37,7 @@ body {
   color-scheme: light dark;
 }
 
-/* FIX: iOS Safari only — removes washed-out text */
+/* iOS Safari text washout fix */
 @supports (-webkit-touch-callout: none) {
   body {
     -webkit-text-fill-color: var(--foreground) !important;
