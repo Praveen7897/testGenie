@@ -1,10 +1,18 @@
 @import "tailwindcss";
 
+<<<<<<< Updated upstream
+/* Light mode */
+=======
+/* ------------------------------------------------------- */
+/* Light mode (your original colors)                       */
+/* ------------------------------------------------------- */
+>>>>>>> Stashed changes
 :root {
   --background: #ffffff;
   --foreground: #171717;
 }
 
+/* Tailwind theme glue */
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -12,22 +20,38 @@
   --font-mono: var(--font-geist-mono);
 }
 
+<<<<<<< Updated upstream
+/* Dark mode (soft, pleasant SaaS-style) */
+=======
+/* ------------------------------------------------------- */
+/* Dark mode (your original colors)                        */
+/* ------------------------------------------------------- */
+>>>>>>> Stashed changes
 @media (prefers-color-scheme: dark) {
   :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+    --background: #121418;  /* Replaces harsh #0a0a0a */
+    --foreground: #e5e7eb;  /* Soft text */
   }
 }
 
+<<<<<<< Updated upstream
+/* Apply theme */
+=======
+/* ------------------------------------------------------- */
+/* Base theme application                                  */
+/* ------------------------------------------------------- */
+>>>>>>> Stashed changes
 body {
   background: var(--background);
   color: var(--foreground);
   font-family: Arial, Helvetica, sans-serif;
 }
 
-/* ---------------------------------------- */
-/* FIX: Make text dark + consistent on iOS  */
-/* ---------------------------------------- */
+<<<<<<< Updated upstream
+/* Make text look crisp on all browsers */
+=======
+/* Cross-platform text smoothing */
+>>>>>>> Stashed changes
 html,
 body {
   -webkit-font-smoothing: antialiased;
@@ -35,9 +59,68 @@ body {
   color-scheme: light dark;
 }
 
-/* FIX: iOS Safari only — removes washed-out text */
+<<<<<<< Updated upstream
+/* iOS Safari text washout fix */
+=======
+/* ------------------------------------------------------- */
+/* iOS FIX 1: Washed-out text fix                          */
+/* ------------------------------------------------------- */
+>>>>>>> Stashed changes
 @supports (-webkit-touch-callout: none) {
   body {
     -webkit-text-fill-color: var(--foreground) !important;
+  }
+}
+
+/* ------------------------------------------------------- */
+/* iOS FIX 2: Prevent input zoom                           */
+/* ------------------------------------------------------- */
+@supports (-webkit-touch-callout: none) {
+  input,
+  textarea,
+  select {
+    font-size: 16px !important; /* Required to stop zoom */
+  }
+}
+
+/* ------------------------------------------------------- */
+/* iOS FIX 3: Inputs must inherit your theme colors        */
+/* ------------------------------------------------------- */
+@supports (-webkit-touch-callout: none) {
+  input,
+  textarea,
+  select {
+    background-color: var(--background) !important;
+    color: var(--foreground) !important;
+    -webkit-text-fill-color: var(--foreground) !important;
+  }
+}
+
+/* ------------------------------------------------------- */
+/* iOS FIX 4: Remove Safari overscroll bounce              */
+/* ------------------------------------------------------- */
+body {
+  overscroll-behavior: none;
+}
+
+/* ------------------------------------------------------- */
+/* iOS FIX 5: Prevent layout jump when Safari bar hides    */
+/* ------------------------------------------------------- */
+html {
+  height: -webkit-fill-available;
+}
+
+body {
+  min-height: 100vh;
+  min-height: -webkit-fill-available;
+}
+
+/* ------------------------------------------------------- */
+/* iOS FIX 6: Improve text rendering consistency           */
+/* ------------------------------------------------------- */
+@supports (-webkit-touch-callout: none) {
+  html,
+  body {
+    text-rendering: optimizeLegibility;
   }
 }
