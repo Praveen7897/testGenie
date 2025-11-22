@@ -58,7 +58,11 @@ async function callOpenAIWithRetry(prompt, retries = 3, delay = 2000) {
         temperature: 0.4,
       });
     } catch (err) {
-      if (err.status === 429 && i < retries - 1) {
+      // If rate limited, retry with exponential backoff
+      if (
+        (err.status === 429 || err.code === 'RateLimitError') &&
+        i < retries - 1
+      ) {
         console.warn(`⚠️ Rate limited. Retrying in ${delay / 1000}s...`);
         await new Promise((res) => setTimeout(res, delay));
         delay *= 2;
@@ -69,31 +73,125 @@ async function callOpenAIWithRetry(prompt, retries = 3, delay = 2000) {
   }
 }
 
-/* ----------------------- NEW Duplicate Detection (Primary) ----------------------- */
+/* ----------------------- Normalization & Duplicate Helpers ----------------------- */
+function normalize(str) {
+  return (str || '').toString().toLowerCase().replace(/\s+/g, ' ').trim();
+}
+
+function normalizeArray(arrOrString) {
+  if (!arrOrString) return [];
+  if (Array.isArray(arrOrString)) {
+    return arrOrString.map((s) => normalize(String(s))).filter(Boolean);
+  }
+  // If stored as a long string, split by newlines or numbered steps
+  const asStr = String(arrOrString);
+  const lines = asStr
+    .split(/\r?\n|\.|;|\u2022|\-|\*|\d+\./)
+    .map((l) => normalize(l))
+    .filter(Boolean);
+  return lines;
+}
+
+/* NEW Strict Step-by-Step Duplicate */
 function isFullStepDuplicate(existingTC, newTC) {
   if (!existingTC || !newTC) return false;
-  if (existingTC.flowName !== newTC.flowName) return false;
-
-  if (!Array.isArray(existingTC.steps) || !Array.isArray(newTC.steps)) {
+  if (normalize(existingTC.flowName) !== normalize(newTC.flowName))
     return false;
-  }
 
-  if (existingTC.steps.length !== newTC.steps.length) return false;
+  const oldSteps = normalizeArray(existingTC.steps);
+  const newSteps = normalizeArray(newTC.steps);
 
-  return existingTC.steps.every(
-    (step, i) =>
-      step.trim().toLowerCase() === newTC.steps[i].trim().toLowerCase()
+  if (oldSteps.length === 0 || newSteps.length === 0) return false;
+  if (oldSteps.length !== newSteps.length) return false;
+
+  return oldSteps.every((s, i) => s === newSteps[i]);
+}
+
+/* Soft Duplicate Check (Backwards Compatibility) */
+function isSoftDuplicate(existingTC, newTC) {
+  return (
+    normalize(existingTC.title) === normalize(newTC.title) ||
+    normalize(existingTC.expected) === normalize(newTC.expected)
   );
 }
 
-/* ----------------------- OLD Backwards Compatibility Check ----------------------- */
-function isOldStyleDuplicate(existingTC, newTC) {
-  return (
-    existingTC.title?.trim().toLowerCase() ===
-      newTC.title?.trim().toLowerCase() ||
-    existingTC.expected?.trim().toLowerCase() ===
-      newTC.expected?.trim().toLowerCase()
-  );
+/* Fuzzy Duplicate Check (Even older data) */
+function isFuzzyDuplicate(existingTC, newTC) {
+  const titleA = normalize(existingTC.title);
+  const titleB = normalize(newTC.title);
+
+  if (!titleA || !titleB) return false;
+
+  // If one title contains the other or they share long common substrings
+  if (titleA.includes(titleB) || titleB.includes(titleA)) return true;
+
+  // Check overlap of words (>=60% common words)
+  const wordsA = new Set(titleA.split(' '));
+  const wordsB = new Set(titleB.split(' '));
+  const intersection = [...wordsA].filter((w) => wordsB.has(w));
+  const ratio = intersection.length / Math.max(wordsA.size, wordsB.size);
+  return ratio >= 0.6;
+}
+
+/* ----------------------- Junk Requirement Detector ----------------------- */
+function isJunkRequirement(text) {
+  if (!text || typeof text !== 'string') return true;
+
+  const cleaned = text.trim().toLowerCase();
+
+  // Very short = junk
+  if (cleaned.length < 5) return true;
+
+  // Numeric or symbol only = junk
+  if (!/[a-zA-Z]/.test(cleaned)) return true;
+
+  // Common junk terms or single generic short words
+  const junkList = [
+    'hi',
+    'hello',
+    'test',
+    'ok',
+    'done',
+    'hey',
+    'sample',
+    'check',
+    'proceed',
+    'asdfgh',
+    '12345',
+  ];
+
+  if (junkList.includes(cleaned)) return true;
+
+  const words = cleaned.split(/\s+/).filter(Boolean);
+  if (words.length === 1 && cleaned.length < 8) return true;
+
+  // If the requirement is a single generic noun like "login" or "button",
+  // treat it as junk (too ambiguous) unless there's more context.
+  const commonSingleWords = ['login', 'button', 'submit', 'form', 'page'];
+  if (words.length === 1 && commonSingleWords.includes(words[0])) return true;
+
+  // If there are fewer than two "meaningful" words (no verbs/nouns), consider junk
+  const meaningful = words.filter((w) => w.length > 2);
+  if (meaningful.length < 2) return true;
+
+  return false;
+}
+
+/* ----------------------- Junk Test Case Detector ----------------------- */
+function isJunkTestCase(tc) {
+  if (!tc) return true;
+  if (!tc.title || normalize(tc.title).length < 5) return true;
+  if (!tc.expected || normalize(tc.expected).length < 3) return true;
+
+  const steps = normalizeArray(tc.steps);
+  // require at least 1 meaningful step
+  if (steps.length === 0) return true;
+
+  // if title is too generic
+  const genericTitles = ['sanity', 'smoke', 'test', 'verify'];
+  if (genericTitles.includes(normalize(tc.title))) return true;
+
+  return false;
 }
 
 /* =======================================================================
@@ -132,6 +230,18 @@ export async function POST(req) {
     if (!requirement) {
       return NextResponse.json(
         { success: false, error: 'Missing requirement' },
+        { status: 400 }
+      );
+    }
+
+    // Junk requirement guard
+    if (isJunkRequirement(requirement)) {
+      return NextResponse.json(
+        {
+          success: false,
+          error:
+            'The requirement appears incomplete or invalid. Please provide a meaningful functional requirement.',
+        },
         { status: 400 }
       );
     }
@@ -190,7 +300,7 @@ Separate each test case with: "---"
 `;
 
       const response = await callOpenAIWithRetry(prompt);
-      const content = response.choices[0]?.message?.content || '';
+      const content = response?.choices?.[0]?.message?.content || '';
 
       const blocks = content.split(/\n\s*---\s*\n/).filter(Boolean);
 
@@ -204,7 +314,7 @@ Separate each test case with: "---"
               .match(
                 /\*\*Preconditions:\*\*\s*([\s\S]*?)\*\*Test Steps:\*\*/
               )?.[1]
-              ?.split('\n')
+              ?.split(/\r?\n|;|\u2022|\-|\*|\d+\./)
               .map((p) => p.trim())
               .filter(Boolean) || [];
           const steps =
@@ -212,7 +322,7 @@ Separate each test case with: "---"
               .match(
                 /\*\*Test Steps:\*\*\s*([\s\S]*?)\*\*Expected Result:\*\*/
               )?.[1]
-              ?.split('\n')
+              ?.split(/\r?\n|;|\u2022|\-|\*|\d+\./)
               .map((s) => s.replace(/^\d+\.\s*/, '').trim())
               .filter(Boolean) || [];
           const expected =
@@ -240,10 +350,14 @@ Separate each test case with: "---"
     const nonDuplicateTestCases = [];
 
     for (const newTC of candidateTestCases) {
+      // Skip junk test cases produced by the model
+      if (isJunkTestCase(newTC)) continue;
+
       const duplicate = allExistingTestCases.some(
         (existingTC) =>
-          isFullStepDuplicate(existingTC, newTC) || // NEW strict step match
-          isOldStyleDuplicate(existingTC, newTC) // old compatibility
+          isFullStepDuplicate(existingTC, newTC) || // strict
+          isSoftDuplicate(existingTC, newTC) || // title/expected
+          isFuzzyDuplicate(existingTC, newTC) // fuzzy/back-compat
       );
 
       if (!duplicate) nonDuplicateTestCases.push(newTC);
@@ -266,6 +380,7 @@ Separate each test case with: "---"
     let doc = await TestCase.findOne(query);
 
     if (doc) {
+      // prepend new non-duplicate cases so newest are first
       doc.testCases = [...nonDuplicateTestCases, ...doc.testCases];
       await doc.save();
     } else {
