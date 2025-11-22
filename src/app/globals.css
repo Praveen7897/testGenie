@@ -29,12 +29,10 @@ html,
 body {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-  color-scheme: light dark;
+  color-scheme: only light; /* ← FIXED */
 }
 
-/* ---------------------------------------- */
-/* iOS Safari: FIX WHITISH/GRAY TEXT ONLY   */
-/* ---------------------------------------- */
+/* iOS Safari: STOP GREYING THE TEXT */
 @supports (-webkit-touch-callout: none) {
   * {
     -webkit-text-fill-color: var(--foreground) !important;
