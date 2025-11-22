@@ -1,6 +1,8 @@
 @import "tailwindcss";
 
-/* Light mode */
+/* ------------------------------------------------------- */
+/* Light mode                                               */
+/* ------------------------------------------------------- */
 :root {
   --background: #ffffff;
   --foreground: #171717;
@@ -14,22 +16,26 @@
   --font-mono: var(--font-geist-mono);
 }
 
-/* Dark mode (soft, pleasant SaaS-style) */
+/* ------------------------------------------------------- */
+/* Dark mode (same as your new style but iOS-friendly)      */
+/* ------------------------------------------------------- */
 @media (prefers-color-scheme: dark) {
   :root {
-    --background: #121418;  /* Replaces harsh #0a0a0a */
-    --foreground: #e5e7eb;  /* Soft text */
+    --background: #121418;
+    --foreground: #e5e7eb;
   }
 }
 
-/* Apply theme */
+/* ------------------------------------------------------- */
+/* Base theme application                                  */
+/* ------------------------------------------------------- */
 body {
   background: var(--background);
   color: var(--foreground);
   font-family: Arial, Helvetica, sans-serif;
 }
 
-/* Make text look crisp on all browsers */
+/* Crisp text on all browsers */
 html,
 body {
   -webkit-font-smoothing: antialiased;
@@ -37,7 +43,9 @@ body {
   color-scheme: light dark;
 }
 
-/* iOS Safari text washout fix */
+/* ------------------------------------------------------- */
+/* iOS FIX 1: Prevent washed-out text                      */
+/* ------------------------------------------------------- */
 @supports (-webkit-touch-callout: none) {
   body {
     -webkit-text-fill-color: var(--foreground) !important;
@@ -51,12 +59,12 @@ body {
   input,
   textarea,
   select {
-    font-size: 16px !important; /* Required to stop zoom */
+    font-size: 16px !important;  /* prevents zoom */
   }
 }
 
 /* ------------------------------------------------------- */
-/* iOS FIX 3: Inputs must inherit your theme colors        */
+/* iOS FIX 3: Inputs inherit your theme colors             */
 /* ------------------------------------------------------- */
 @supports (-webkit-touch-callout: none) {
   input,
@@ -65,6 +73,7 @@ body {
     background-color: var(--background) !important;
     color: var(--foreground) !important;
     -webkit-text-fill-color: var(--foreground) !important;
+    appearance: none !important; /* remove iOS UI */
   }
 }
 
@@ -76,7 +85,7 @@ body {
 }
 
 /* ------------------------------------------------------- */
-/* iOS FIX 5: Prevent layout jump when Safari bar hides    */
+/* iOS FIX 5: Prevent layout jump when Safari bars hide     */
 /* ------------------------------------------------------- */
 html {
   height: -webkit-fill-available;
@@ -88,7 +97,7 @@ body {
 }
 
 /* ------------------------------------------------------- */
-/* iOS FIX 6: Improve text rendering consistency           */
+/* iOS FIX 6: Improve rendering consistency                */
 /* ------------------------------------------------------- */
 @supports (-webkit-touch-callout: none) {
   html,
