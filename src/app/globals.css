@@ -1,16 +1,12 @@
 @import "tailwindcss";
 
-/* ------------------------------------------------------- */
-/* Light mode (default)                                     */
-/* ------------------------------------------------------- */
+/* Light mode */
 :root {
   --background: #ffffff;
   --foreground: #171717;
 }
 
-/* ------------------------------------------------------- */
-/* Tailwind theme glue                                      */
-/* ------------------------------------------------------- */
+/* Tailwind theme glue */
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -18,9 +14,7 @@
   --font-mono: var(--font-geist-mono);
 }
 
-/* ------------------------------------------------------- */
-/* Dark mode (soft, pleasant SaaS-style)                    */
-/* ------------------------------------------------------- */
+/* Dark mode */
 @media (prefers-color-scheme: dark) {
   :root {
     --background: #121418;
@@ -28,27 +22,14 @@
   }
 }
 
-/* ------------------------------------------------------- */
-/* Base theme application                                   */
-/* ------------------------------------------------------- */
+/* Apply theme */
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
 }
 
 /* ------------------------------------------------------- */
-/* Cross-platform text smoothing                            */
-/* ------------------------------------------------------- */
-html,
-body {
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-  color-scheme: light dark;
-}
-
-/* ------------------------------------------------------- */
-/* iOS FIX 1: Washed-out text + forced black/white text     */
+/* THE ONLY THING NEEDED: Force iOS to respect your colors */
 /* ------------------------------------------------------- */
 @supports (-webkit-touch-callout: none) {
   body,
@@ -56,59 +37,14 @@ body {
   textarea,
   select,
   button {
-    color: var(--foreground) !important;
     background-color: var(--background) !important;
+    color: var(--foreground) !important;
     -webkit-text-fill-color: var(--foreground) !important;
   }
-}
 
-/* ------------------------------------------------------- */
-/* iOS FIX 2: Prevent input zoom                            */
-/* ------------------------------------------------------- */
-@supports (-webkit-touch-callout: none) {
-  input,
-  textarea,
-  select {
-    font-size: 16px !important; /* Required to stop zoom */
-  }
-}
-
-/* ------------------------------------------------------- */
-/* iOS FIX 3: Autofill background (yellow) override         */
-/* ------------------------------------------------------- */
-@supports (-webkit-touch-callout: none) {
+  /* Remove yellow autofill override */
   input:-webkit-autofill {
     -webkit-text-fill-color: var(--foreground) !important;
-    background-color: var(--background) !important;
-    transition: background-color 9999s ease-in-out 0s !important;
-  }
-}
-
-/* ------------------------------------------------------- */
-/* iOS FIX 4: Remove Safari overscroll bounce               */
-/* ------------------------------------------------------- */
-body {
-  overscroll-behavior: none;
-}
-
-/* ------------------------------------------------------- */
-/* iOS FIX 5: Prevent layout jump when Safari bar hides     */
-/* ------------------------------------------------------- */
-html {
-  height: -webkit-fill-available;
-}
-
-body {
-  min-height: 100vh;
-  min-height: -webkit-fill-available;
-}
-
-/* ------------------------------------------------------- */
-/* iOS FIX 6: Improve text rendering consistency            */
-/* ------------------------------------------------------- */
-@supports (-webkit-touch-callout: none) {
-  html,
-  body {
-    text-rendering: optimizeLegibility;
+    box-shadow: 0 0 0px 1000px var(--background) inset !important;
   }
 }
