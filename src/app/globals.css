@@ -1,16 +1,20 @@
 @import "tailwindcss";
 
-/* ------------------------------------------------------- */
-/* Light mode                                               */
-/* ------------------------------------------------------- */
+/* Light mode */
 :root {
   --background: #ffffff;
   --foreground: #171717;
 }
 
-/* ------------------------------------------------------- */
-/* Dark mode (based on user system preference)              */
-/* ------------------------------------------------------- */
+/* Tailwind theme glue */
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+}
+
+/* Dark mode (exactly your original colors) */
 @media (prefers-color-scheme: dark) {
   :root {
     --background: #0a0a0a;
@@ -18,85 +22,24 @@
   }
 }
 
-/* ------------------------------------------------------- */
-/* Base theme styles                                        */
-/* ------------------------------------------------------- */
-html,
+/* Apply theme */
 body {
   background: var(--background);
   color: var(--foreground);
   font-family: Arial, Helvetica, sans-serif;
+}
 
+/* Cross-platform text smoothing */
+html,
+body {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-
-  /* Tell browser both themes exist */
   color-scheme: light dark;
 }
 
-/* ------------------------------------------------------- */
-/* iOS FIX 1: Fix washed-out text in dark mode              */
-/* ------------------------------------------------------- */
+/* iOS Safari ONLY — fix washed out text, nothing else */
 @supports (-webkit-touch-callout: none) {
   body {
     -webkit-text-fill-color: var(--foreground) !important;
-  }
-}
-
-/* ------------------------------------------------------- */
-/* iOS FIX 2 & 3: Prevent input zoom + preserve theme       */
-/* ------------------------------------------------------- */
-@supports (-webkit-touch-callout: none) {
-  input,
-  textarea,
-  select {
-    font-size: 16px !important; /* Prevent zoom */
-    background-color: var(--background) !important;
-    color: var(--foreground) !important;
-    -webkit-text-fill-color: var(--foreground) !important;
-
-    /* CRITICAL FIX: stop Safari from auto-darkening fields */
-    -webkit-appearance: none !important;
-    appearance: none !important;
-
-    /* Prevent shaded background applied by forced dark mode */
-    background-image: none !important;
-    border-color: rgba(0, 0, 0, 0.2);
-  }
-
-  /* Placeholder color fix */
-  input::placeholder,
-  textarea::placeholder {
-    color: var(--foreground) !important;
-    opacity: 0.6 !important;
-  }
-}
-
-/* ------------------------------------------------------- */
-/* iOS FIX 4: Remove Safari overscroll bounce               */
-/* ------------------------------------------------------- */
-body {
-  overscroll-behavior: none;
-}
-
-/* ------------------------------------------------------- */
-/* iOS FIX 5: Prevent layout jump when Safari bar hides     */
-/* ------------------------------------------------------- */
-html {
-  height: -webkit-fill-available;
-}
-
-body {
-  min-height: 100vh;
-  min-height: -webkit-fill-available;
-}
-
-/* ------------------------------------------------------- */
-/* iOS FIX 6: Improve text rendering consistency            */
-/* ------------------------------------------------------- */
-@supports (-webkit-touch-callout: none) {
-  html,
-  body {
-    text-rendering: optimizeLegibility;
   }
 }
