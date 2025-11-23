@@ -279,26 +279,27 @@ export default function Dashboard() {
   };
 
   // --- Manual Test Case Saved ---
+  // --- Manual Test Case Saved ---
   const handleManualSaved = async (savedCase) => {
     const { userId, projectId } = getTargetIds();
     if (!userId) return alert('User not authenticated');
+    try {
+      setTestCases([]); // Optional: Clear list for immediate loading feedback
 
-    const enriched = {
-      ...savedCase,
-      flow: input || 'Manual Flow',
-      testCaseId: uuidv4(), // use UUID for manual entry too (helps uniqueness)
-      projectId,
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
-      source: 'manual',
-    };
+      const res = await api.fetchTestCases({ userId, projectId });
+      const fetchedCases = res?.testCases ?? res ?? [];
 
-    // Insert at top (newest) and re-prepare to ensure sorting/deduping logic is applied
-    setTestCases((prev) => prepareTestCases([enriched].concat(prev || [])));
-    setGeneratedScripts({});
-    setPage(1);
+      // 2. Replace the local state with the newly fetched and prepared data.
+      setTestCases(prepareTestCases(fetchedCases));
+
+      // Reset related states
+      setGeneratedScripts({});
+      setPage(1);
+    } catch (err) {
+      console.error('❌ Error refreshing test cases after manual save:', err);
+      alert('Error refreshing data after manual save');
+    }
   };
-
   // --- Pagination calculation ---
   // Always compute a sorted "view" of test cases for UI, without mutating context state
   const sortedTestCases = Array.isArray(testCases)
