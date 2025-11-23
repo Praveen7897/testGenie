@@ -9,7 +9,7 @@
 }
 
 /* ------------------------------------------------------- */
-/* Dark mode (auto based on user preference)                */
+/* Dark mode (based on user system preference)              */
 /* ------------------------------------------------------- */
 @media (prefers-color-scheme: dark) {
   :root {
@@ -19,7 +19,7 @@
 }
 
 /* ------------------------------------------------------- */
-/* Base styles                                              */
+/* Base theme styles                                        */
 /* ------------------------------------------------------- */
 html,
 body {
@@ -27,11 +27,10 @@ body {
   color: var(--foreground);
   font-family: Arial, Helvetica, sans-serif;
 
-  /* Text smoothing */
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 
-  /* Let browser know both themes exist */
+  /* Tell browser both themes exist */
   color-scheme: light dark;
 }
 
@@ -45,7 +44,7 @@ body {
 }
 
 /* ------------------------------------------------------- */
-/* iOS FIX 2 & 3: Prevent input zoom + inherit theme        */
+/* iOS FIX 2 & 3: Prevent input zoom + preserve theme       */
 /* ------------------------------------------------------- */
 @supports (-webkit-touch-callout: none) {
   input,
@@ -55,6 +54,21 @@ body {
     background-color: var(--background) !important;
     color: var(--foreground) !important;
     -webkit-text-fill-color: var(--foreground) !important;
+
+    /* CRITICAL FIX: stop Safari from auto-darkening fields */
+    -webkit-appearance: none !important;
+    appearance: none !important;
+
+    /* Prevent shaded background applied by forced dark mode */
+    background-image: none !important;
+    border-color: rgba(0, 0, 0, 0.2);
+  }
+
+  /* Placeholder color fix */
+  input::placeholder,
+  textarea::placeholder {
+    color: var(--foreground) !important;
+    opacity: 0.6 !important;
   }
 }
 
