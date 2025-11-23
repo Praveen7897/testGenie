@@ -16,15 +16,7 @@
   --font-mono: var(--font-geist-mono);
 }
 
-/* ------------------------------------------------------- */
-/* Dark mode (your original colors)                        */
-/* ------------------------------------------------------- */
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
-}
+
 
 /* ------------------------------------------------------- */
 /* Base theme application                                  */
