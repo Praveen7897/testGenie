@@ -1,14 +1,16 @@
 @import "tailwindcss";
 
-/* ------------------------------------------------------- */
-/* Light mode (default)                                     */
-/* ------------------------------------------------------- */
+/* ---------------------------------------- */
+/* Light mode */
+/* ---------------------------------------- */
 :root {
   --background: #ffffff;
   --foreground: #171717;
 }
 
+/* ---------------------------------------- */
 /* Tailwind theme glue */
+/* ---------------------------------------- */
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -16,98 +18,52 @@
   --font-mono: var(--font-geist-mono);
 }
 
-/* ------------------------------------------------------- */
-/* Stop iOS forced dark mode BUT still allow your colors   */
-/* ------------------------------------------------------- */
-html {
-  color-scheme: light dark; /* tell browser *you* handle both themes */
-}
-
-/* ------------------------------------------------------- */
-/* Dark mode (normal behavior)                              */
-/* ------------------------------------------------------- */
+/* ---------------------------------------- */
+/* Dark mode */
+/* ---------------------------------------- */
 @media (prefers-color-scheme: dark) {
   :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+    --background: #121418;
+    --foreground: #e5e7eb;
   }
 }
 
-/* ------------------------------------------------------- */
-/* Base theme                                               */
-/* ------------------------------------------------------- */
-html,
+/* ---------------------------------------- */
+/* Apply theme */
+/* ---------------------------------------- */
 body {
   background: var(--background);
   color: var(--foreground);
   font-family: Arial, Helvetica, sans-serif;
+}
+
+/* Crisp text */
+html,
+body {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+  color-scheme: light dark;
 }
 
-/* ------------------------------------------------------- */
-/* iOS FIX 1: Prevent washed-out text                       */
-/* ------------------------------------------------------- */
+/* ---------------------------------------- */
+/* iOS SAFARI FULL COLOR OVERRIDE (fixes black/white forced text) */
+/* ---------------------------------------- */
 @supports (-webkit-touch-callout: none) {
-  body {
-    -webkit-text-fill-color: var(--foreground) !important;
-  }
-}
 
-/* ------------------------------------------------------- */
-/* iOS FIX 2: Prevent forced dark background on inputs      */
-/* ------------------------------------------------------- */
-@supports (-webkit-touch-callout: none) {
+  /* Prevent iOS from forcing black text */
+  body,
   input,
   textarea,
-  select {
-    background-color: var(--background) !important; /* use YOUR theme */
-    color: var(--foreground) !important;            /* use YOUR theme */
-    -webkit-text-fill-color: var(--foreground) !important;
-
-    /* prevents Safari auto-darkening */
-    -webkit-appearance: none !important;
-    appearance: none !important;
-  }
-
-  input::placeholder,
-  textarea::placeholder {
+  select,
+  button {
     color: var(--foreground) !important;
-    opacity: 0.6;
-  }
-}
-
-/* ------------------------------------------------------- */
-/* iOS FIX 3: Autofill obeys your theme                     */
-/* ------------------------------------------------------- */
-@supports (-webkit-touch-callout: none) {
-  input:-webkit-autofill,
-  textarea:-webkit-autofill,
-  select:-webkit-autofill {
-    -webkit-box-shadow: 0 0 0 1000px var(--background) inset !important;
+    background-color: var(--background) !important;
     -webkit-text-fill-color: var(--foreground) !important;
   }
-}
 
-/* ------------------------------------------------------- */
-/* iOS Safari scroll fixes                                  */
-/* ------------------------------------------------------- */
-body {
-  overscroll-behavior: none;
-}
-
-html {
-  height: -webkit-fill-available;
-}
-
-body {
-  min-height: 100vh;
-  min-height: -webkit-fill-available;
-}
-
-@supports (-webkit-touch-callout: none) {
-  html,
-  body {
-    text-rendering: optimizeLegibility;
+  /* FIX autofill background on iOS */
+  input:-webkit-autofill {
+    -webkit-text-fill-color: var(--foreground) !important;
+    transition: background-color 9999s ease-in-out 0s !important;
   }
 }
