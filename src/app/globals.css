@@ -17,26 +17,19 @@
 }
 
 /* ------------------------------------------------------- */
-/* 🔥 CRITICAL FIX: Stop iOS Safari from forcing dark mode  */
+/* Stop iOS forced dark mode BUT still allow your colors   */
 /* ------------------------------------------------------- */
 html {
-  color-scheme: light !important;              /* iOS will NOT auto-darken */
-  supported-color-schemes: light !important;
+  color-scheme: light dark; /* tell browser *you* handle both themes */
 }
 
 /* ------------------------------------------------------- */
-/* Dark mode (for desktops / when you want it)             */
+/* Dark mode (normal behavior)                              */
 /* ------------------------------------------------------- */
 @media (prefers-color-scheme: dark) {
   :root {
     --background: #0a0a0a;
     --foreground: #ededed;
-  }
-
-  /* override the light-only lock for desktops */
-  html:not(.ios) {
-    color-scheme: dark !important;
-    supported-color-schemes: dark !important;
   }
 }
 
@@ -53,16 +46,7 @@ body {
 }
 
 /* ------------------------------------------------------- */
-/* iOS detection class                                      */
-/* ------------------------------------------------------- */
-@supports (-webkit-touch-callout: none) {
-  html {
-    --is-ios: 1;
-  }
-}
-
-/* ------------------------------------------------------- */
-/* iOS FIX 1: Font color washout fix                        */
+/* iOS FIX 1: Prevent washed-out text                       */
 /* ------------------------------------------------------- */
 @supports (-webkit-touch-callout: none) {
   body {
@@ -71,27 +55,19 @@ body {
 }
 
 /* ------------------------------------------------------- */
-/* iOS FIX 2: Prevent input zoom                            */
+/* iOS FIX 2: Prevent forced dark background on inputs      */
 /* ------------------------------------------------------- */
 @supports (-webkit-touch-callout: none) {
   input,
   textarea,
   select {
-    font-size: 16px !important;
-  }
-}
-
-/* ------------------------------------------------------- */
-/* iOS FIX 3: Inputs follow theme                           */
-/* ------------------------------------------------------- */
-@supports (-webkit-touch-callout: none) {
-  input,
-  textarea,
-  select {
-    background-color: var(--background) !important;
-    color: var(--foreground) !important;
+    background-color: var(--background) !important; /* use YOUR theme */
+    color: var(--foreground) !important;            /* use YOUR theme */
     -webkit-text-fill-color: var(--foreground) !important;
+
+    /* prevents Safari auto-darkening */
     -webkit-appearance: none !important;
+    appearance: none !important;
   }
 
   input::placeholder,
@@ -102,15 +78,24 @@ body {
 }
 
 /* ------------------------------------------------------- */
-/* iOS FIX 4: Prevent overscroll bounce                     */
+/* iOS FIX 3: Autofill obeys your theme                     */
+/* ------------------------------------------------------- */
+@supports (-webkit-touch-callout: none) {
+  input:-webkit-autofill,
+  textarea:-webkit-autofill,
+  select:-webkit-autofill {
+    -webkit-box-shadow: 0 0 0 1000px var(--background) inset !important;
+    -webkit-text-fill-color: var(--foreground) !important;
+  }
+}
+
+/* ------------------------------------------------------- */
+/* iOS Safari scroll fixes                                  */
 /* ------------------------------------------------------- */
 body {
   overscroll-behavior: none;
 }
 
-/* ------------------------------------------------------- */
-/* iOS FIX 5: Prevent layout shift when toolbar hides       */
-/* ------------------------------------------------------- */
 html {
   height: -webkit-fill-available;
 }
@@ -120,9 +105,6 @@ body {
   min-height: -webkit-fill-available;
 }
 
-/* ------------------------------------------------------- */
-/* iOS FIX 6: Better text rendering                         */
-/* ------------------------------------------------------- */
 @supports (-webkit-touch-callout: none) {
   html,
   body {
