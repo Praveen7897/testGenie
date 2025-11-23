@@ -1,7 +1,7 @@
 @import "tailwindcss";
 
 /* ------------------------------------------------------- */
-/* Light mode (your original colors)                       */
+/* Light mode (default)                                     */
 /* ------------------------------------------------------- */
 :root {
   --background: #ffffff;
@@ -16,27 +16,53 @@
   --font-mono: var(--font-geist-mono);
 }
 
-
+/* ------------------------------------------------------- */
+/* 🔥 CRITICAL FIX: Stop iOS Safari from forcing dark mode  */
+/* ------------------------------------------------------- */
+html {
+  color-scheme: light !important;              /* iOS will NOT auto-darken */
+  supported-color-schemes: light !important;
+}
 
 /* ------------------------------------------------------- */
-/* Base theme application                                  */
+/* Dark mode (for desktops / when you want it)             */
 /* ------------------------------------------------------- */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #0a0a0a;
+    --foreground: #ededed;
+  }
+
+  /* override the light-only lock for desktops */
+  html:not(.ios) {
+    color-scheme: dark !important;
+    supported-color-schemes: dark !important;
+  }
+}
+
+/* ------------------------------------------------------- */
+/* Base theme                                               */
+/* ------------------------------------------------------- */
+html,
 body {
   background: var(--background);
   color: var(--foreground);
   font-family: Arial, Helvetica, sans-serif;
-}
-
-/* Cross-platform text smoothing */
-html,
-body {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-  color-scheme: light dark;
 }
 
 /* ------------------------------------------------------- */
-/* iOS FIX 1: Washed-out text fix                          */
+/* iOS detection class                                      */
+/* ------------------------------------------------------- */
+@supports (-webkit-touch-callout: none) {
+  html {
+    --is-ios: 1;
+  }
+}
+
+/* ------------------------------------------------------- */
+/* iOS FIX 1: Font color washout fix                        */
 /* ------------------------------------------------------- */
 @supports (-webkit-touch-callout: none) {
   body {
@@ -45,18 +71,18 @@ body {
 }
 
 /* ------------------------------------------------------- */
-/* iOS FIX 2: Prevent input zoom                           */
+/* iOS FIX 2: Prevent input zoom                            */
 /* ------------------------------------------------------- */
 @supports (-webkit-touch-callout: none) {
   input,
   textarea,
   select {
-    font-size: 16px !important; /* Required to stop zoom */
+    font-size: 16px !important;
   }
 }
 
 /* ------------------------------------------------------- */
-/* iOS FIX 3: Inputs must inherit your theme colors        */
+/* iOS FIX 3: Inputs follow theme                           */
 /* ------------------------------------------------------- */
 @supports (-webkit-touch-callout: none) {
   input,
@@ -65,18 +91,25 @@ body {
     background-color: var(--background) !important;
     color: var(--foreground) !important;
     -webkit-text-fill-color: var(--foreground) !important;
+    -webkit-appearance: none !important;
+  }
+
+  input::placeholder,
+  textarea::placeholder {
+    color: var(--foreground) !important;
+    opacity: 0.6;
   }
 }
 
 /* ------------------------------------------------------- */
-/* iOS FIX 4: Remove Safari overscroll bounce              */
+/* iOS FIX 4: Prevent overscroll bounce                     */
 /* ------------------------------------------------------- */
 body {
   overscroll-behavior: none;
 }
 
 /* ------------------------------------------------------- */
-/* iOS FIX 5: Prevent layout jump when Safari bar hides    */
+/* iOS FIX 5: Prevent layout shift when toolbar hides       */
 /* ------------------------------------------------------- */
 html {
   height: -webkit-fill-available;
@@ -88,7 +121,7 @@ body {
 }
 
 /* ------------------------------------------------------- */
-/* iOS FIX 6: Improve text rendering consistency           */
+/* iOS FIX 6: Better text rendering                         */
 /* ------------------------------------------------------- */
 @supports (-webkit-touch-callout: none) {
   html,
